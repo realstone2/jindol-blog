@@ -1,0 +1,21 @@
+{
+  "type": "figure",
+  "number": 10,
+  "title": "첫 로드 JS 파일 수",
+  "body": [
+    {
+      "type": "bars",
+      "max": 140,
+      "ticks": [],
+      "ref": { "at": 6, "label": "점선 = 6개 (Low 요청이 같은 출처에서 동시에 나갈 수 있는 수)" },
+      "groups": [
+        { "label": "사례 앱 (묶기 전)", "values": [{ "value": 135, "tone": "danger" }] },
+        { "label": "이커머스 C", "values": [{ "value": 83, "tone": "neutral" }] },
+        { "label": "이커머스 B", "values": [{ "value": 68, "tone": "neutral" }] },
+        { "label": "이커머스 A", "values": [{ "value": 27, "tone": "neutral" }] },
+        { "label": "사례 앱 (묶은 뒤)", "strong": true, "values": [{ "value": 16, "tone": "violet" }] }
+      ]
+    }
+  ],
+  "caption": "135개를 Low로 내리면 6칸짜리 줄에 23번 서야 하지만, 16개라면 3번이면 끝납니다."
+}

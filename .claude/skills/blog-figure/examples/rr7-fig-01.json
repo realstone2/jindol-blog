@@ -1,0 +1,47 @@
+{
+  "type": "figure",
+  "number": 1,
+  "title": "React Router v7 SSR 응답의 head (React 19)",
+  "body": [
+    {
+      "type": "panel",
+      "title": "서버가 보내는 HTML",
+      "body": [
+        {
+          "type": "code",
+          "lines": [
+            { "text": "<head>" },
+            { "text": "<link rel=\"stylesheet\" href=\"root.css\">", "indent": 1, "badge": { "label": "Highest", "tone": "info" } },
+            { "text": "<link rel=\"stylesheet\" href=\"route.css\">", "indent": 1, "badge": { "label": "Highest", "tone": "info" } },
+            { "text": "<!-- <Scripts /> 가 만든 목록 -->", "indent": 1, "dim": true },
+            { "text": "<link rel=\"**modulepreload**\" href=\"entry.js\">", "indent": 1, "badge": { "label": "High", "tone": "danger" } },
+            { "text": "<link rel=\"**modulepreload**\" href=\"chunk-a.js\">", "indent": 1, "badge": { "label": "High", "tone": "danger" } },
+            { "text": "<link rel=\"**modulepreload**\" href=\"chunk-b.js\">", "indent": 1, "badge": { "label": "High", "tone": "danger" } },
+            { "text": "… 라우트가 정적 import 하는 모듈 수만큼", "indent": 1, "dim": true },
+            { "text": "</head>" },
+            { "text": "<body>" },
+            { "text": "<!-- 완성된 SSR 마크업: 그리는 데 JS 불필요 -->", "indent": 1, "dim": true },
+            { "text": "<script type=\"module\">import(\"entry.js\")</script>", "indent": 1 },
+            { "text": "</body>" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "panel",
+      "title": "첫 화면(FCP)에 실제로 필요한 것",
+      "body": [
+        {
+          "type": "checklist",
+          "items": [
+            { "ok": true, "text": "HTML 마크업" },
+            { "ok": true, "text": "렌더 차단 CSS (+ 폰트 CSS)" },
+            { "ok": false, "text": "JS — hydration 에만 필요" }
+          ]
+        },
+        { "type": "text", "text": "그런데 브라우저는 JS 목록 전체를 CSS 바로 다음 급(High)으로, CSS 와 동시에 받기 시작합니다. 라우트가 커질수록 목록이 길어지고, 수십~백수십 개도 흔합니다." }
+      ]
+    }
+  ],
+  "caption": "`<Scripts />` 는 지금 주소에 매칭된 라우트의 정적 import 그래프를 펼쳐 modulepreload 로 내보냅니다. React 19 는 이 `<link>` 들을 `<head>` 로 끌어올리므로, 렌더 차단 CSS 바로 옆에서 함께 출발합니다."
+}

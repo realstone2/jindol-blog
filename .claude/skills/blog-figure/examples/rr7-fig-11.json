@@ -1,0 +1,92 @@
+{
+  "type": "figure",
+  "number": 11,
+  "title": "조합별 변화율 (사례 앱)",
+  "legend": [
+    {
+      "label": "FCP 변화율",
+      "tone": "info"
+    },
+    {
+      "label": "hydration 변화율",
+      "tone": "violet"
+    }
+  ],
+  "body": [
+    {
+      "type": "bars",
+      "min": -50,
+      "max": 105,
+      "ticks": [
+        -50,
+        -25,
+        0,
+        25,
+        50,
+        100
+      ],
+      "unit": "%",
+      "groups": [
+        {
+          "label": "우선순위만",
+          "sub": "JS 115~135개",
+          "values": [
+            {
+              "value": -42,
+              "tone": "info"
+            },
+            {
+              "value": 101,
+              "tone": "violet",
+              "text": "{danger|+101}"
+            }
+          ]
+        },
+        {
+          "label": "Vite 6 묶기",
+          "sub": "JS 47개",
+          "values": [
+            {
+              "value": -20.5,
+              "tone": "info"
+            },
+            {
+              "value": -19.5,
+              "tone": "violet"
+            }
+          ]
+        },
+        {
+          "label": "Vite 8 묶기",
+          "sub": "JS 16개",
+          "values": [
+            {
+              "value": -37,
+              "tone": "info"
+            },
+            {
+              "value": -17,
+              "tone": "violet"
+            }
+          ]
+        },
+        {
+          "label": "묶기 + 우선순위",
+          "sub": "JS 16개, 라우트만 Low",
+          "strong": true,
+          "values": [
+            {
+              "value": -44,
+              "tone": "info"
+            },
+            {
+              "value": -25,
+              "tone": "violet"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "왼쪽이 빨라진 것입니다. \"우선순위만\" 줄 하나만 hydration이 오른쪽으로 튀어나갑니다. 이 줄만 대조 빌드가 달라 변화율로만 비교합니다."
+}

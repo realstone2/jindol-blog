@@ -1,0 +1,1799 @@
+---
+title: "React Router V7 앱의 FCP 문제"
+publishedAt: "2026-12-19"
+summary: ""
+language: "ko"
+tags: ["Web Performance", "React Router"]
+---
+
+<aside>
+📝 <b>초안 v0.2</b> · React Router v7(Remix 계열) SSR 앱의 첫 화면 성능 문제와 해결 방향을 정리한 글입니다. 수치 예시는 한 커머스 앱의 실험 결과입니다.
+</aside>
+
+회사에서 우리팀은 미국 대상으로 서비스를 운영하고 있고, react router v7을 이용해서 SSR를 사용한 웹을 서빙하고 있다.<br />미국에 출장가서 웹을 사용해봤을 때, esim의 좋지 않은 네트워크로 우리 웹을 접속해봤더니 pdp가 뜨는데 10초가까이 흰화면만 보이는 문제가 있었다.<br />일단 좋은 네트워크 상태에서는 발생하지 않는 문제라 후순위로 두고 개선하지 않았지만, 최근에 웹 성능 개선을 하기 위해서 우리 웹의 web vital을 측정하고 개선해보려는 시도를 진행을 하면서 알게된 react router v7의 문제를 발견해서 작성해보았다.
+
+그 원인은 프레임워크가 첫 HTML에 싣는 `<link rel="modulepreload">` 목록과 브라우저의 요청 우선순위에 있다는 것, 다른 프레임워크들은 이 문제를 어떤 방향으로 풀었는지, 그리고 React Router v7에서 그 방향을 그대로 따라 할 때 생기는 함정과 피하는 순서를 다룹니다.
+
+## 1. React Router v7이 첫 HTML에 싣는 것
+
+`root.tsx`에는 보통 이런 줄이 있습니다.
+
+```ts
+<Links />   // 라우트 CSS
+<Scripts /> // 클라이언트 JS
+```
+
+`<Scripts />`는 지금 주소에 매칭된 라우트들이 **정적으로 import하는 모듈 전체**를 `<link rel="modulepreload">`로 펼쳐서 내보냅니다. Remix 시절부터 이어진 방식입니다. React 19는 이 `<link>`들을 `<head>`로 끌어올리기 때문에, 결과적으로 렌더 차단 CSS 바로 옆에 JS 목록이 나란히 놓입니다.
+
+```json
+{
+  "type": "figure",
+  "number": 1,
+  "title": "React Router v7 SSR 응답의 head (React 19)",
+  "body": [
+    {
+      "type": "panel",
+      "title": "서버가 보내는 HTML",
+      "body": [
+        {
+          "type": "code",
+          "lines": [
+            { "text": "<head>" },
+            { "text": "<link rel=\"stylesheet\" href=\"root.css\">", "indent": 1, "badge": { "label": "Highest", "tone": "info" } },
+            { "text": "<link rel=\"stylesheet\" href=\"route.css\">", "indent": 1, "badge": { "label": "Highest", "tone": "info" } },
+            { "text": "<!-- <Scripts /> 가 만든 목록 -->", "indent": 1, "dim": true },
+            { "text": "<link rel=\"**modulepreload**\" href=\"entry.js\">", "indent": 1, "badge": { "label": "High", "tone": "danger" } },
+            { "text": "<link rel=\"**modulepreload**\" href=\"chunk-a.js\">", "indent": 1, "badge": { "label": "High", "tone": "danger" } },
+            { "text": "<link rel=\"**modulepreload**\" href=\"chunk-b.js\">", "indent": 1, "badge": { "label": "High", "tone": "danger" } },
+            { "text": "… 라우트가 정적 import 하는 모듈 수만큼", "indent": 1, "dim": true },
+            { "text": "</head>" },
+            { "text": "<body>" },
+            { "text": "<!-- 완성된 SSR 마크업: 그리는 데 JS 불필요 -->", "indent": 1, "dim": true },
+            { "text": "<script type=\"module\">import(\"entry.js\")</script>", "indent": 1 },
+            { "text": "</body>" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "panel",
+      "title": "첫 화면(FCP)에 실제로 필요한 것",
+      "body": [
+        {
+          "type": "checklist",
+          "items": [
+            { "ok": true, "text": "HTML 마크업" },
+            { "ok": true, "text": "렌더 차단 CSS (+ 폰트 CSS)" },
+            { "ok": false, "text": "JS — hydration 에만 필요" }
+          ]
+        },
+        { "type": "text", "text": "그런데 브라우저는 JS 목록 전체를 CSS 바로 다음 급(High)으로, CSS 와 동시에 받기 시작합니다. 라우트가 커질수록 목록이 길어지고, 수십~백수십 개도 흔합니다." }
+      ]
+    }
+  ],
+  "caption": "`<Scripts />` 는 지금 주소에 매칭된 라우트의 정적 import 그래프를 펼쳐 modulepreload 로 내보냅니다. React 19 는 이 `<link>` 들을 `<head>` 로 끌어올리므로, 렌더 차단 CSS 바로 옆에서 함께 출발합니다."
+}
+```
+
+첫 화면을 그리는 데 필요한 건 HTML과 CSS뿐입니다. JS는 hydration(버튼이 반응하게 만드는 단계)에만 필요합니다. 그런데 브라우저는 이 JS 목록을 CSS와 거의 같은 급으로, 동시에 받기 시작합니다. 라우트가 커지면 목록은 수십\~백수십 개가 됩니다.
+
+## 2. modulepreload는 무엇이고, 어떤 친구들이 있나
+
+modulepreload를 이해하려면 브라우저가 HTML을 받아 첫 화면을 그리기까지의 흐름부터 봐야 합니다. 리소스 힌트는 그 흐름의 "발견" 단계를 앞당기는 도구이기 때문입니다.
+
+### HTML이 화면이 되기까지
+
+web.dev의 [Understanding the critical path](https://web.dev/learn/performance/understanding-the-critical-path)는 첫 화면이 그려지는 과정을 이렇게 나눕니다. HTML로 DOM을, CSS로 CSSOM을 만들고, 둘을 합친 렌더 트리로 스타일 계산·레이아웃·페인트·합성을 거쳐 화면에 픽셀을 찍습니다. 이 과정은 HTML이 다 도착하기 전부터 스트리밍으로 진행됩니다.
+
+```mermaid
+flowchart LR
+  NET["네트워크<br>HTML 바이트"] --> P["주 파서<br>토큰화"]
+  P --> DOM["DOM"]
+  P -- "head의 스타일시트" --> CSS["CSS 다운로드<br>렌더 차단"]
+  CSS --> CSSOM["CSSOM"]
+  DOM --> RT["렌더 트리"]
+  CSSOM --> RT
+  RT --> L["스타일 · 레이아웃"]
+  L --> PT["페인트 · 합성<br>= FCP"]
+  P -- "type=module 스크립트" --> JS["모듈 JS 다운로드<br>기본 defer"]
+  JS -. "HTML 파싱이 끝난 뒤 실행" .-> H["hydration"]
+```
+
+여기서 길이 둘로 갈립니다.
+
+- **CSS는 렌더 차단**입니다. head의 스타일시트가 도착할 때까지 파서는 계속 읽지만 화면은 그리지 않습니다. 스타일 없는 화면이 번쩍이는 것(FOUC)을 막기 위해서입니다.
+- **`type="module"` 스크립트는 기본이 defer**입니다. 파싱을 막지 않고, HTML 파싱이 끝난 뒤 실행됩니다.
+
+즉 FCP로 가는 길에는 HTML과 CSS만 있고, 모듈 JS는 그 길 밖(hydration 쪽)에 있습니다. 문제는 *화면 그리기*에서는 길이 갈려도 *네트워크*에서는 같은 회선을 나눠 쓴다는 점입니다.
+
+### 프리로드 스캐너: CSS와 JS가 같은 순간에 출발하는 이유
+
+브라우저가 "이 파일이 필요하다"를 알아채는 주체는 둘입니다. HTML을 차례로 읽으며 DOM을 만드는 **주 파서**, 그리고 주 파서가 CSS나 동기 스크립트 앞에서 멈춘 동안 HTML을 미리 훑어 `<link>`·`<script>`·`<img>`를 찾아 바로 요청하는 **프리로드 스캐너**입니다([Don't fight the browser preload scanner](https://web.dev/articles/preload-scanner)). 둘 다 **HTML만 읽습니다.** JS 파일 안의 `import` 문은 보지 못합니다.
+
+이 한 가지 사실에서 이 글의 문제가 세 단계로 이어집니다.
+
+1. **목록이 없으면 계단이 생긴다.** HTML에는 `entry.js` 하나만 있습니다. entry를 받아 열어 봐야 다음 import가 보이고, 그걸 받아야 또 다음이 보입니다(아래 "모듈 워터폴"에서 다시 봅니다).
+2. **그래서 import 목록 전체를 HTML에 적는다.** React Router는 `<Scripts />`로 필요한 모듈을 전부 `modulepreload`로 펼쳐 적습니다. HTML에 적혀 있으니 스캐너가 바로 봅니다.
+3. **스캐너는 CSS와 JS를 한꺼번에 발견한다.** head를 훑으며 스타일시트와 modulepreload 130개를 거의 같은 순간에 찾아 요청을 보냅니다. JS가 High 우선순위까지 달고 있으니, 렌더 차단 CSS와 같은 급으로 회선을 나눠 씁니다. 5장에서 보는 FCP 지연이 여기서 시작됩니다.
+
+```mermaid
+flowchart TB
+  A["HTML 도착"] --> B["프리로드 스캐너가 head를 훑음<br>HTML만 읽고, JS 안의 import는 못 봄"]
+  B --> C["스타일시트 링크<br>Highest"]
+  B --> D["modulepreload 130개<br>High"]
+  C --> E["거의 같은 순간에 요청 출발<br>좁은 회선을 나눠 씀"]
+  D --> E
+  E --> F["CSS 도착이 늦어짐<br>= FCP 지연 (5장)"]
+```
+
+이렇게 늦게 발견될 리소스를 HTML에 미리 적어 브라우저 눈에 띄게 하는 장치를 **리소스 힌트**라고 부릅니다. modulepreload도 그중 하나입니다.
+
+### 리소스 힌트 가족
+
+리소스 힌트는 대부분 `<link rel="...">` 한 줄로 쓰고, modulepreload는 그 가족 중 하나입니다.
+
+| 힌트 | 하는 일 | 주로 쓰는 곳 | Chrome 기본 우선순위 | 건드리는 층(3장) |
+| --- | --- | --- | --- | --- |
+| `dns-prefetch` | 다른 도메인의 DNS만 미리 조회 | CDN·이미지 도메인 | 요청 없음 | 4 · 전송 준비 |
+| `preconnect` | DNS + TCP + TLS 연결까지 미리 | 곧 쓸 다른 도메인 | 요청 없음 | 4 · 전송 준비 |
+| `preload` | 지금 페이지에서 곧 쓸 리소스를 미리 받음. `as`로 종류를 적음 | 폰트, LCP 이미지, 늦게 발견되는 CSS | `as`마다 다름 (style Highest, font·script High, image Low) | 1 · 발견 + 2 · 우선순위 |
+| `modulepreload` | ES 모듈을 받아 모듈 맵에 올려 둠. 실행은 안 함 | `type="module"` 스크립트와 그 import | High | 1 · 발견 + 2 · 우선순위 |
+| `prefetch` | *다음* 이동에 쓸 리소스를 한가할 때 받아 둠 | 다음 페이지의 JS·데이터 | Lowest | 1 · 발견(미래) |
+| `fetchpriority` (속성) | 위 힌트나 `<img>`·`<script>`의 우선순위를 `high`/`low`로 조정 | LCP 이미지 올리기, 덜 급한 것 내리기 | 기본값에서 한두 단계 이동 | 2 · 우선순위 |
+
+같은 층에서 일하는 도구가 두 개 더 있습니다. **103 Early Hints**는 서버가 HTML을 다 만들기 전에 preload·preconnect 힌트부터 먼저 보내 발견을 더 앞당깁니다. **Speculation Rules**는 리소스 하나가 아니라 다음 페이지 전체를 미리 받거나 그려 둡니다.
+
+이 글의 문제는 이 표에서 한 줄로 요약됩니다. modulepreload는 발견을 앞당기는 힌트인데, 동시에 **High라는 우선순위까지 따라옵니다.** 발견(층 1)과 우선순위(층 2)가 한 힌트에 묶여 있다는 점이 나중에 문제가 됩니다.
+
+이건 공식 문서도 경고하는 부분입니다. web.dev의 preload scanner 문서는 `rel=preload`로 스크립트 발견을 앞당기면 그 스크립트가 High로 올라가 대역폭을 두고 경쟁할 수 있다고 짚고, "모든 걸 우선하면 아무것도 우선되지 않는다"고 정리합니다. MDN의 modulepreload 문서도 "전부 미리 받을 수는 없다"며, 미리 받는 것 때문에 다른 작업이 굶을 수 있으니 균형을 맞추라고 적어 둡니다.
+
+### modulepreload가 하는 일
+
+[MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/modulepreload)은 modulepreload를 "모듈 스크립트를 미리 가져와 파싱·컴파일하고, 나중에 실행할 수 있도록 문서의 모듈 맵에 저장하는 선언적인 방법"이라고 설명합니다. 단계로 나누면 이렇습니다.
+
+1. **가져오기**: 요청 모드는 항상 `cors`입니다. `crossorigin` 속성은 자격 증명 모드만 정합니다(생략하면 `same-origin`). `as`를 생략하면 `script`로 봅니다.
+2. **파싱·컴파일**: web.dev 표현으로는 "실행하려 할 때까지 기다리지 않고, 받자마자" 합니다.
+3. **모듈 맵에 저장**: 여기까지만 하고 실행(평가)은 하지 않습니다.
+4. **나중에 꺼내 쓰기**: `<script type="module">`이나 `import`가 같은 URL을 찾으면 모듈 맵에 이미 있는 것을 씁니다. 네트워크 왕복이 없습니다.
+
+```mermaid
+sequenceDiagram
+  participant H as HTML
+  participant B as 브라우저
+  participant S as 서버
+  participant M as 모듈 맵
+  H->>B: link rel=modulepreload href=route.js
+  B->>S: GET route.js (mode cors, 우선순위 High)
+  S-->>B: route.js
+  B->>B: 파싱 · 컴파일
+  B->>M: route.js 저장 (실행하지 않음)
+  H->>B: script type=module src=entry.js
+  B->>M: entry.js가 import하는 route.js 조회
+  M-->>B: 이미 있음, 네트워크 왕복 없음
+  B->>B: 링크 · 실행 → hydration
+```
+
+[HTML 명세](https://html.spec.whatwg.org/multipage/links.html#link-type-modulepreload)는 몇 가지를 더 정해 둡니다. modulepreload는 문서의 `load` 이벤트를 늦추면 안 되고, 링크의 `load`·`error` 이벤트는 적힌 파일 기준으로 발생합니다.
+
+### preload as="script"와 modulepreload는 뭐가 다른가
+
+둘 다 "스크립트를 미리 받는다"처럼 보이지만, ES 모듈에는 modulepreload를 써야 합니다.
+
+|  | `preload as="script"` | `modulepreload` |
+| --- | --- | --- |
+| 받은 결과 | preload 캐시에 보관. 나중 `<script>`가 같은 조건으로 요청해야 재사용 | 모듈 맵에 등록. `import`가 바로 가져다 씀 |
+| 요청 모드 | 모듈인지 알 길이 없음. 모듈 스크립트와 자격 증명 모드(`crossorigin`)가 어긋나면 같은 파일을 두 번 받음 | 항상 cors. 모듈 스크립트와 같은 규칙 |
+| 파싱·컴파일 | 안 함 | 미리 할 수 있음(브라우저 재량). 실행은 안 함 |
+| 하위 의존성 | 안 받음 | 명세상 "받아도 된다"(선택 사항). 브라우저마다 다를 수 있음 |
+
+마지막 줄이 중요합니다. 브라우저가 import를 따라가며 알아서 받아 준다는 보장이 없습니다. MDN은 모든 브라우저에서 확실히 하려면 "하나하나 적는 방법뿐"이라고 하고, web.dev도 의존성 트리 전체를 평평한 목록으로 적으라고 권합니다. 그래서 프레임워크가 필요한 모듈을 **전부 펼쳐서** 적고, React Router의 목록이 수십\~백수십 개까지 길어집니다.
+
+같은 web.dev 글에는 이런 말도 있습니다. 모듈 성능은 아직 개선 중이니 그동안은 "앱을 몇 개의 청크로 묶는 것"을 고려하라는 것입니다. 이 글이 8장에서 도착하는 결론과 같은 방향입니다.
+
+### 프레임워크에서는 어떻게 보이나
+
+- **Vite**: 빌드할 때 entry HTML에 modulepreload를 넣고, 동적 `import()` 때는 preload 헬퍼(`__vitePreload`)가 그 청크의 JS·CSS 링크를 런타임에 head에 끼워 넣습니다(9장에서 다시 나옵니다).
+- **React Router**: `<Scripts />`가 매칭된 라우트의 정적 import 전체를 modulepreload로 내보냅니다. `<Link prefetch="intent">`는 다음 라우트의 모듈과 데이터를 미리 받는 링크를 끼워 넣습니다.
+- **React 19**: `preload()`·`preinit()`·`preloadModule()`·`preinitModule()`로 컴포넌트 안에서 힌트를 낼 수 있고, SSR의 `bootstrapModules`는 modulepreload를 `fetchPriority="low"`로 내보냅니다(6장).
+
+### 그래도 목록이 필요한 이유: 모듈 워터폴
+
+브라우저에서 ES 모듈을 그냥 실행하면, 파일을 받아서 파싱해야 그 파일이 import하는 다음 파일을 알 수 있습니다. 의존성 깊이만큼 왕복이 쌓이는 계단(워터폴)이 생깁니다.
+
+```json
+{
+  "type": "figure",
+  "number": 2,
+  "title": "modulepreload가 없을 때, 있을 때, 그리고 목표",
+  "legend": [
+    {
+      "label": "CSS",
+      "tone": "info"
+    },
+    {
+      "label": "JS",
+      "tone": "accent"
+    },
+    {
+      "label": "대기",
+      "tone": "muted"
+    }
+  ],
+  "body": [
+    {
+      "type": "player",
+      "duration": 2.2,
+      "unit": "초",
+      "step": 0.5,
+      "start": 0.25,
+      "playSeconds": 6,
+      "tree": {
+        "title": "모듈 트리: 브라우저가 아는 것",
+        "tiers": [
+          {
+            "label": "HTML",
+            "nodes": [
+              {
+                "id": "html",
+                "label": "HTML 문서",
+                "sub": "서버 응답"
+              }
+            ]
+          },
+          {
+            "label": "1층",
+            "nodes": [
+              {
+                "id": "css",
+                "label": "style.css",
+                "sub": "HTML에 적힘"
+              },
+              {
+                "id": "entry",
+                "label": "entry.js",
+                "sub": "HTML에 적힘"
+              }
+            ]
+          },
+          {
+            "label": "2층",
+            "nodes": [
+              {
+                "id": "rdom",
+                "label": "react-dom.js",
+                "sub": "entry가 import"
+              },
+              {
+                "id": "prod",
+                "label": "product.js",
+                "sub": "entry가 import"
+              }
+            ]
+          },
+          {
+            "label": "3층",
+            "nodes": [
+              {
+                "id": "sch",
+                "label": "scheduler.js",
+                "sub": "react-dom이 import"
+              },
+              {
+                "id": "btn",
+                "label": "button.js",
+                "sub": "product가 import"
+              },
+              {
+                "id": "price",
+                "label": "price.js",
+                "sub": "product가 import"
+              }
+            ]
+          },
+          {
+            "label": "4층",
+            "nodes": [
+              {
+                "id": "fmt",
+                "label": "format.js",
+                "sub": "price가 import"
+              }
+            ]
+          }
+        ]
+      },
+      "timelineTitle": "요청 타임라인",
+      "labelWidth": 30,
+      "scenarios": [
+        {
+          "id": "none",
+          "label": "① modulepreload 없음",
+          "known": {
+            "rdom": 0.5,
+            "prod": 0.5,
+            "sch": 1.0,
+            "btn": 1.0,
+            "price": 1.0,
+            "fmt": 1.5
+          },
+          "rows": [
+            {
+              "id": "css",
+              "label": "style.css",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "info"
+                }
+              ]
+            },
+            {
+              "id": "entry",
+              "label": "entry.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.5,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "rdom",
+              "label": "react-dom.js",
+              "bars": [
+                {
+                  "from": 0.5,
+                  "to": 1.0,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "prod",
+              "label": "product.js",
+              "bars": [
+                {
+                  "from": 0.5,
+                  "to": 1.0,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "sch",
+              "label": "scheduler.js",
+              "bars": [
+                {
+                  "from": 1.0,
+                  "to": 1.5,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "btn",
+              "label": "button.js",
+              "bars": [
+                {
+                  "from": 1.0,
+                  "to": 1.5,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "price",
+              "label": "price.js",
+              "bars": [
+                {
+                  "from": 1.0,
+                  "to": 1.5,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "fmt",
+              "label": "format.js",
+              "bars": [
+                {
+                  "from": 1.5,
+                  "to": 2.0,
+                  "tone": "accent"
+                }
+              ]
+            }
+          ],
+          "markers": [
+            {
+              "at": 0.3,
+              "label": "FCP 0.3초",
+              "tone": "info"
+            },
+            {
+              "at": 2.0,
+              "label": "hydration 2.0초",
+              "tone": "accent"
+            }
+          ],
+          "narration": [
+            {
+              "at": 0,
+              "text": "HTML에는 `entry.js` 하나만 적혀 있습니다. react-dom이나 product가 필요하다는 건 아직 모릅니다."
+            },
+            {
+              "at": 0.5,
+              "text": "`entry.js`를 열어 보고서야 react-dom과 product가 필요하다는 걸 알았습니다. 두 번째 왕복을 시작합니다."
+            },
+            {
+              "at": 1.0,
+              "text": "그 둘을 열어 보니 또 scheduler, button, price가 나옵니다. 세 번째 왕복입니다."
+            },
+            {
+              "at": 1.5,
+              "text": "`price.js` 안에서 `format.js`가 나왔습니다. 네 번째 왕복입니다."
+            },
+            {
+              "at": 2.0,
+              "text": "파일은 7개인데 왕복이 **4번** 쌓였습니다. 화면은 0.3초에 떴지만 hydration은 {danger|2.0초}에야 시작합니다."
+            }
+          ]
+        },
+        {
+          "id": "preload",
+          "label": "② modulepreload 있음",
+          "rows": [
+            {
+              "id": "css",
+              "label": "style.css",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.9,
+                  "tone": "info",
+                  "pattern": "hatch"
+                }
+              ]
+            },
+            {
+              "id": "entry",
+              "label": "entry.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.9,
+                  "tone": "accent",
+                  "pattern": "hatch"
+                }
+              ]
+            },
+            {
+              "id": "rdom",
+              "label": "react-dom.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.9,
+                  "tone": "accent",
+                  "pattern": "hatch"
+                }
+              ]
+            },
+            {
+              "id": "prod",
+              "label": "product.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.92,
+                  "tone": "accent",
+                  "pattern": "hatch"
+                }
+              ]
+            },
+            {
+              "id": "sch",
+              "label": "scheduler.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.92,
+                  "tone": "accent",
+                  "pattern": "hatch"
+                }
+              ]
+            },
+            {
+              "id": "btn",
+              "label": "button.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.93,
+                  "tone": "accent",
+                  "pattern": "hatch"
+                }
+              ]
+            },
+            {
+              "id": "price",
+              "label": "price.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.94,
+                  "tone": "accent",
+                  "pattern": "hatch"
+                }
+              ]
+            },
+            {
+              "id": "fmt",
+              "label": "format.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.95,
+                  "tone": "accent",
+                  "pattern": "hatch"
+                }
+              ]
+            }
+          ],
+          "markers": [
+            {
+              "at": 0.9,
+              "label": "FCP 0.9초",
+              "tone": "info"
+            },
+            {
+              "at": 0.95,
+              "label": "hydration 0.95초",
+              "tone": "accent"
+            }
+          ],
+          "narration": [
+            {
+              "at": 0,
+              "text": "서버가 7개를 전부 HTML에 modulepreload로 적어 두었습니다. 브라우저는 처음부터 다 알고, CSS와 JS를 한꺼번에 High로 요청합니다. 좁은 회선을 8개가 나눠 씁니다(빗금)."
+            },
+            {
+              "at": 0.9,
+              "text": "계단은 사라져 hydration이 0.95초로 당겨졌습니다. 대신 CSS도 JS와 함께 {danger|0.9초}에야 도착해서 화면이 늦게 떴습니다."
+            }
+          ]
+        },
+        {
+          "id": "goal",
+          "label": "③ 목표: CSS 먼저",
+          "rows": [
+            {
+              "id": "css",
+              "label": "style.css",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "info"
+                }
+              ]
+            },
+            {
+              "id": "entry",
+              "label": "entry.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "muted",
+                  "pattern": "wait"
+                },
+                {
+                  "from": 0.3,
+                  "to": 0.9,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "rdom",
+              "label": "react-dom.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "muted",
+                  "pattern": "wait"
+                },
+                {
+                  "from": 0.3,
+                  "to": 0.9,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "prod",
+              "label": "product.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "muted",
+                  "pattern": "wait"
+                },
+                {
+                  "from": 0.3,
+                  "to": 0.92,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "sch",
+              "label": "scheduler.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "muted",
+                  "pattern": "wait"
+                },
+                {
+                  "from": 0.3,
+                  "to": 0.94,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "btn",
+              "label": "button.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "muted",
+                  "pattern": "wait"
+                },
+                {
+                  "from": 0.3,
+                  "to": 0.95,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "price",
+              "label": "price.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "muted",
+                  "pattern": "wait"
+                },
+                {
+                  "from": 0.3,
+                  "to": 0.97,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "fmt",
+              "label": "format.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "muted",
+                  "pattern": "wait"
+                },
+                {
+                  "from": 0.3,
+                  "to": 1.0,
+                  "tone": "accent"
+                }
+              ]
+            }
+          ],
+          "markers": [
+            {
+              "at": 0.3,
+              "label": "FCP 0.3초",
+              "tone": "info"
+            },
+            {
+              "at": 1.0,
+              "label": "hydration 1.0초",
+              "tone": "accent"
+            }
+          ],
+          "narration": [
+            {
+              "at": 0,
+              "text": "목록은 그대로라 브라우저는 처음부터 다 압니다. 다만 JS는 Low라서 CSS가 회선을 먼저 씁니다."
+            },
+            {
+              "at": 0.3,
+              "text": "CSS가 0.3초에 도착해 화면이 그려졌습니다. 이제 JS가 회선을 이어받습니다."
+            },
+            {
+              "at": 1.0,
+              "text": "화면은 ①처럼 {success|0.3초}, hydration은 ②와 거의 같은 {success|1.0초}입니다. 이 글이 찾는 지점입니다."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "columns",
+      "divider": true,
+      "columns": [
+        {
+          "title": "FCP: 화면이 처음 그려지는 시각",
+          "body": [
+            {
+              "type": "bars",
+              "max": 2.2,
+              "ticks": [
+                0,
+                1,
+                2
+              ],
+              "unit": "초",
+              "groups": [
+                {
+                  "label": "① 없음",
+                  "values": [
+                    {
+                      "value": 0.3,
+                      "tone": "info",
+                      "text": "0.3초"
+                    }
+                  ]
+                },
+                {
+                  "label": "② 있음",
+                  "values": [
+                    {
+                      "value": 0.9,
+                      "tone": "danger",
+                      "text": "0.9초"
+                    }
+                  ]
+                },
+                {
+                  "label": "③ 목표",
+                  "strong": true,
+                  "values": [
+                    {
+                      "value": 0.3,
+                      "tone": "success",
+                      "text": "0.3초"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "hydration 시작: 버튼이 반응하는 시각",
+          "body": [
+            {
+              "type": "bars",
+              "max": 2.2,
+              "ticks": [
+                0,
+                1,
+                2
+              ],
+              "unit": "초",
+              "groups": [
+                {
+                  "label": "① 없음",
+                  "values": [
+                    {
+                      "value": 2.0,
+                      "tone": "danger",
+                      "text": "2.0초"
+                    }
+                  ]
+                },
+                {
+                  "label": "② 있음",
+                  "values": [
+                    {
+                      "value": 0.95,
+                      "tone": "accent",
+                      "text": "0.95초"
+                    }
+                  ]
+                },
+                {
+                  "label": "③ 목표",
+                  "strong": true,
+                  "values": [
+                    {
+                      "value": 1.0,
+                      "tone": "success",
+                      "text": "1.0초"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "숫자는 설명용 예시입니다(왕복 1번 = 0.5초). 목록을 없애면 hydration이 계단만큼 늦어지고, 목록을 그대로 High로 보내면 CSS가 늦어집니다. 문제는 \"언제 받을지\"가 아니라 \"얼마나 급한 것으로 받을지\"입니다."
+}
+```
+
+`modulepreload`는 "이 모듈들이 곧 필요하다"를 HTML에 미리 적어 계단을 한 층으로 눌러 줍니다. 이걸 없애면 hydration이 계단만큼 늦어지므로, React Router가 이 목록을 만드는 건 옳은 선택입니다. 문제는 "언제 받을지"가 아니라 "**얼마나 급한 것으로 받을지**"입니다.
+
+## 3. 브라우저 안에서 일어나는 일: 네 개의 층
+
+브라우저가 리소스 하나를 받기까지는 여러 층의 결정이 겹칩니다. 이 층들을 섞어서 생각하면 엉뚱한 곳을 고치게 됩니다.
+
+```json
+{
+  "type": "figure",
+  "number": 3,
+  "title": "리소스 하나가 회선에 올라가기까지 (Chrome 기준)",
+  "body": [
+    {
+      "type": "layers",
+      "items": [
+        {
+          "eyebrow": "층 1 · 발견",
+          "title": "무엇을 받을지 알게 되는 시점",
+          "tone": "danger",
+          "desc": "HTML 파서와 프리로드 스캐너가 태그를 읽고 요청 목록에 올립니다. `modulepreload`, `preload`, `<script>`, `<img>`가 여기서 발견됩니다.",
+          "side": ["`<link rel=\"modulepreload\">`", "{danger|<Scripts /> 가 수십~백수십 개를 올림}"]
+        },
+        {
+          "eyebrow": "층 2 · 우선순위",
+          "title": "얼마나 급한가",
+          "tone": "danger",
+          "desc": "요청마다 Highest·High·Medium·Low·Lowest 중 하나가 붙습니다. head의 CSS는 Highest, modulepreload는 High, async 스크립트는 Low, 이미지는 Low로 시작해 화면 안이면 올라갑니다.",
+          "side": ["`fetchpriority=\"low|high\"`", "{danger|modulepreload = High}"]
+        },
+        {
+          "eyebrow": "층 3 · 스케줄링",
+          "title": "지금 내보낼지, 잡아둘지",
+          "desc": "Chrome의 ResourceScheduler가 Low 이하 요청(지연 가능 요청)을 붙잡아 둡니다. head를 처리하는 동안 묶어 두고, 느린 망으로 판단되면 동시에 나가는 수를 제한합니다.",
+          "side": ["개발자가 직접 못 바꿈", "{violet|Low 로 내리면 여기서 걸림}"]
+        },
+        {
+          "eyebrow": "층 4 · 전송",
+          "title": "회선을 어떻게 나눠 쓰나",
+          "desc": "HTTP/2는 연결 하나에 스트림 여러 개를 섞어 보내고, 우선순위 정보로 순서를 조정합니다. 하지만 이미지 CDN처럼 **다른 도메인**은 다른 연결이라 서로의 우선순위를 모릅니다.",
+          "side": ["HTTP/2 스트림 우선순위"]
+        }
+      ]
+    }
+  ],
+  "caption": "FCP 문제는 층 2(우선순위)에서 생기고, 고치려고 층 2를 건드리면 층 3(스케줄러)이 반응합니다."
+}
+```
+
+| 층 | 결정하는 것 | 조절 수단 | modulepreload와의 관계 |
+| --- | --- | --- | --- |
+| 1 · 발견 | 무엇을 받을지 알게 되는 시점 | `<link rel="modulepreload">` | `<Scripts />`가 목록을 올림 |
+| 2 · 우선순위 | 얼마나 급한가 (Highest\~Lowest) | `fetchpriority` | modulepreload = High |
+| 3 · 스케줄링 | 지금 내보낼지, 잡아둘지 | 개발자가 직접 못 바꿈 | Low로 내리면 여기서 걸림 |
+| 4 · 전송 | 회선을 어떻게 나눠 쓰나 | HTTP/2 스트림 우선순위 | 도메인이 다르면 연결도 다름 |
+
+head의 CSS는 Highest, modulepreload는 High, `<script async>`는 Low, 이미지는 Low로 시작해 화면 안이면 올라갑니다. FCP 문제는 층 2에서 생기고, 고치려고 층 2를 건드리면 층 3이 반응합니다. 이 글의 나머지는 이 두 층 이야기입니다.
+
+## 4. HTTP/1.1과 HTTP/2: 줄을 서는 곳이 다르다
+
+"우선순위"가 실제로 어디서 힘을 쓰는지는 프로토콜에 따라 다릅니다.
+
+**HTTP/1.1**에서는 출처마다 연결을 최대 6개 열고, 7번째 요청부터는 *브라우저 안에서* 줄을 세웁니다. 파일이 많으면 줄이 길어지니, 이 시절에는 CSS·JS를 한 파일로 합치는 것이 정석이었습니다.
+
+**HTTP/2**에서는 연결 하나에 요청 수십 개를 동시에 실어 보냅니다(멀티플렉싱). 브라우저는 요청을 거의 다 바로 서버로 보내고, 각 요청에 우선순위를 붙여 둡니다. 서버는 그 표시를 보고 응답 조각을 섞어 보냅니다. 줄을 서는 곳이 브라우저에서 *서버와 회선*으로 옮겨 간 셈입니다. 그래서 파일 개수는 예전만큼 중요하지 않고, **총 바이트와 우선순위**가 결과를 정합니다. CSS 파일을 합쳐도 FCP가 그대로인 경우가 많은 이유입니다.
+
+```json
+{
+  "type": "figure",
+  "number": 4,
+  "title": "HTTP/1.1과 HTTP/2에서 요청이 기다리는 곳",
+  "legend": [
+    { "label": "CSS", "tone": "info" },
+    { "label": "JS", "tone": "accent" },
+    { "label": "대기 중인 요청", "tone": "muted" }
+  ],
+  "body": [
+    {
+      "type": "columns",
+      "divider": true,
+      "columns": [
+        {
+          "title": "HTTP/1.1",
+          "sub": "연결 1개 = 한 번에 요청 1개, 출처당 연결 최대 6개",
+          "body": [
+            {
+              "type": "row",
+              "connector": "arrow",
+              "align": "center",
+              "items": [
+                { "type": "grid", "count": 7, "columns": 1, "tone": "muted", "size": "sm" },
+                {
+                  "type": "panel",
+                  "body": [
+                    {
+                      "type": "timeline",
+                      "labelWidth": 0,
+                      "dense": false,
+                      "axis": { "max": 10 },
+                      "rows": [
+                        { "bars": [{ "from": 0, "to": 3, "tone": "info", "thin": true }, { "from": 3.2, "to": 7.6, "tone": "accent", "thin": true }] },
+                        { "bars": [{ "from": 0, "to": 6.3, "tone": "accent", "thin": true }, { "from": 6.5, "to": 8.2, "tone": "info", "thin": true }] },
+                        { "bars": [{ "from": 0, "to": 1.8, "tone": "info", "thin": true }, { "from": 2, "to": 7.6, "tone": "accent", "thin": true }] },
+                        { "bars": [{ "from": 0, "to": 5.4, "tone": "accent", "thin": true }, { "from": 5.6, "to": 9.2, "tone": "accent", "thin": true }] },
+                        { "bars": [{ "from": 0, "to": 2.2, "tone": "info", "thin": true }, { "from": 2.4, "to": 8.4, "tone": "accent", "thin": true }] },
+                        { "bars": [{ "from": 0, "to": 4.4, "tone": "accent", "thin": true }, { "from": 4.6, "to": 6.8, "tone": "info", "thin": true }] }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            { "type": "text", "size": "sm", "text": "연결 6개 = 차선 6개. 우선순위 = 빈 차선에 누구를 먼저 넣나. 파일이 많을수록 대기열이 길어짐 → 파일 합치기가 효과적" }
+          ]
+        },
+        {
+          "title": "HTTP/2",
+          "sub": "연결 1개에 요청 수십 개를 섞어 보냄",
+          "body": [
+            { "type": "text", "size": "sm", "text": "요청은 거의 다 바로 출발 →" },
+            { "type": "strip", "pattern": ["info", "accent", "accent"], "repeat": 18 },
+            { "type": "text", "size": "sm", "text": "서버가 우선순위 표시를 보고 응답 조각을 섞어 보냄. 같은 High끼리는 회선을 나눠 씀" },
+            { "type": "text", "size": "sm", "text": "파일 개수보다 총 바이트와 우선순위가 중요. 도메인이 다르면 연결도 달라 서로의 우선순위를 모름" }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "HTTP/1.1에서 우선순위는 브라우저가 대기열 순서로 지킵니다. HTTP/2에서는 우선순위가 서버로 넘어가는 표시가 되고, 브라우저는 보통 요청을 붙잡지 않습니다. 그래서 Chrome은 HTTP/2 연결에서 Low 요청 동시 제한을 평소에는 끄는데, 이 예외가 뒤에서 다시 나옵니다."
+}
+```
+
+## 5. 회선이 좁을 때만 보이는 문제
+
+HTTP/2에서 같은 High 요청끼리 회선을 나눠 쓰는 것 자체는 문제가 아닙니다. 회선이 넓으면 전부 금방 끝나기 때문입니다. 첫 페인트 전에 JS 735KB와 CSS 59KB, 합계 794KB를 받는다고 해 봅시다.
+
+- **50Mbps 와이파이**: 794KB × 8 ÷ 50,000kbps ≈ **0.13초**. 무엇이 먼저 오든 사람 눈에는 차이가 없습니다.
+- **1.6Mbps 느린 모바일**: 같은 계산으로 ≈ **4.0초**. 이제 순서가 결과를 정합니다. CSS 59KB만 먼저 받으면 0.3초면 끝나지만, JS와 나눠 받으면 JS가 거의 끝날 때쯤에야 CSS도 끝납니다.
+
+```json
+{
+  "type": "figure",
+  "number": 5,
+  "title": "예: JS 735KB + CSS 59KB, 회선 폭과 순서에 따른 CSS 도착 시각",
+  "legend": [
+    { "label": "CSS 다 받는 시점까지", "tone": "info" },
+    { "label": "JS 다 받는 시점까지", "tone": "accent" }
+  ],
+  "body": [
+    {
+      "type": "timeline",
+      "axis": { "max": 4, "step": 1, "unit": "s" },
+      "labelWidth": 30,
+      "rows": [
+        {
+          "label": "넓은 회선 50Mbps",
+          "bars": [
+            { "from": 0, "to": 0.02, "tone": "info", "thin": true },
+            { "from": 0, "to": 0.13, "tone": "accent", "lane": 1, "thin": true, "after": "0.13s · 순서 상관없음" }
+          ]
+        },
+        {
+          "label": "좁은 회선 1.6Mbps",
+          "sub": "CSS·JS 둘 다 High",
+          "bars": [
+            { "from": 0, "to": 3.8, "tone": "info", "thin": true, "after": "{info|CSS 3.8s}" },
+            { "from": 0, "to": 4, "tone": "accent", "lane": 1, "thin": true }
+          ]
+        },
+        {
+          "label": "좁은 회선 1.6Mbps",
+          "sub": "CSS 먼저",
+          "bars": [
+            { "from": 0, "to": 0.3, "tone": "info", "thin": true, "after": "{info|CSS 0.3s}" },
+            { "from": 0, "to": 4, "tone": "accent", "lane": 1, "thin": true }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "대역폭만으로 계산한 값이라 왕복 지연은 빠져 있고, \"둘 다 High\" 줄의 CSS 3.8초는 실측값입니다. JS가 끝나는 시각은 어느 줄이든 같습니다. 개발자 노트북과 사무실 와이파이에서는 첫 줄만 보이기 때문에 이 문제가 잘 드러나지 않습니다."
+}
+```
+
+개발자 노트북과 사무실 와이파이에서는 첫 줄만 보이기 때문에 이 문제가 잘 드러나지 않습니다. 느린 회선에서 그림으로 그려 보면 이렇습니다.
+
+```json
+{
+  "type": "figure",
+  "number": 6,
+  "title": "회선을 누가 쓰고 있나 (개념도)",
+  "legend": [
+    { "label": "CSS·폰트", "tone": "info" },
+    { "label": "JS", "tone": "accent" }
+  ],
+  "body": [
+    {
+      "type": "panel",
+      "title": "지금: 둘 다 High → 나눠 씀",
+      "body": [
+        {
+          "type": "timeline",
+          "labelWidth": 22,
+          "rows": [
+            {
+              "label": "회선 폭 = 100%",
+              "bars": [
+                { "from": 0, "to": 6.7, "tone": "info", "thin": true },
+                { "from": 0, "to": 10, "tone": "accent", "lane": 1 }
+              ]
+            }
+          ],
+          "markers": [{ "at": 6.7, "label": "FCP", "tone": "info" }]
+        }
+      ]
+    },
+    {
+      "type": "panel",
+      "title": "CSS가 먼저라면",
+      "body": [
+        {
+          "type": "timeline",
+          "labelWidth": 22,
+          "rows": [
+            {
+              "label": "같은 총량, 다른 순서",
+              "bars": [
+                { "from": 0, "to": 2.1, "tone": "info" },
+                { "from": 2.1, "to": 10, "tone": "accent" }
+              ]
+            }
+          ],
+          "markers": [{ "at": 2.1, "label": "FCP", "tone": "info" }]
+        }
+      ]
+    }
+  ],
+  "caption": "실측 아닌 개념도입니다. 아래 그림에서 JS가 끝나는 시각은 위와 같습니다. 총량이 같으니까요. 바뀌는 건 CSS가 끝나는 시각, 즉 FCP뿐입니다. 이론상으로는 hydration을 잃지 않고 FCP만 당길 수 있습니다."
+}
+```
+
+총량이 같으니 JS가 끝나는 시각은 어느 쪽이든 같습니다. 바뀌는 건 CSS가 끝나는 시각, 즉 FCP뿐입니다. 이론상으로는 hydration을 잃지 않고 FCP만 당길 수 있습니다.
+
+### 사례: 한 커머스 앱의 상품 상세 페이지
+
+실제 React Router v7 앱에서 Lighthouse 실제 회선 감속(왕복 562.5ms, 약 1.6Mbps)으로 잰 모습입니다. 첫 로드에 modulepreload가 130개(735KB) 실려 있었습니다.
+
+```json
+{
+  "type": "figure",
+  "number": 7,
+  "title": "사례: 한 커머스 앱 상품 상세 (감속 회선)",
+  "legend": [
+    { "label": "CSS (화면을 그리려면 꼭 있어야 함)", "tone": "info" },
+    { "label": "JS (hydration에 필요)", "tone": "accent" },
+    { "label": "대표 이미지 (LCP)", "tone": "success" }
+  ],
+  "body": [
+    {
+      "type": "timeline",
+      "axis": { "max": 11, "step": 2, "unit": "s" },
+      "labelWidth": 16,
+      "rows": [
+        { "label": "HTML", "bars": [{ "from": 0, "to": 0.6, "tone": "neutral" }] },
+        { "label": "CSS 47개", "bars": [{ "from": 0.6, "to": 3.8, "tone": "info" }] },
+        { "label": "폰트 CSS", "bars": [{ "from": 0.6, "to": 4.2, "tone": "info", "after": "Typekit → @import p.css 사슬" }] },
+        { "label": "JS 130개", "bars": [{ "from": 0.6, "to": 10.6, "tone": "accent", "text": "<link rel=\"modulepreload\"> 130개 · 735KB · 전부 High 우선순위" }] },
+        { "label": "대표 이미지", "bars": [{ "from": 0.6, "to": 5.2, "tone": "success", "text": "18KB 인데 5.2초" }] }
+      ],
+      "markers": [
+        { "at": 4.5, "label": "FCP 4.5s", "tone": "info" },
+        { "at": 5.4, "label": "LCP 5.4s", "tone": "neutral" },
+        { "at": 9.2, "label": "hydration 9.2s", "tone": "violet" }
+      ]
+    }
+  ],
+  "caption": "막대 길이는 요청 시작부터 마지막 도착까지입니다. **FCP는 마지막 CSS가 도착한 직후**에 찍혔고, 이 관계는 메인·PDP·카테고리 어느 페이지에서나, 어느 회선 조건에서나 같았습니다. 18KB짜리 대표 이미지가 5초 넘게 걸린 것도 눈에 띕니다."
+}
+```
+
+FCP는 마지막 CSS가 도착한 직후에 찍혔습니다. CSS 파일을 절반으로 합쳐도, 폰트 CSS를 미리 받아도 FCP는 거의 그대로였습니다. 반대로 JS 요청 시작을 일부러 뒤로 미루자<span style="color:#e03e3e">(확인 필요: 미룬 방법 한 줄)</span> FCP가 4.3초에서 2.4초로 줄었습니다. 범인이 대역폭을 나눠 쓰는 JS라는 증거입니다. 별도 도메인에서 오는 18KB 대표 이미지가 5초 넘게 걸린 것도 같은 이유입니다. 다른 연결이라 HTTP/2 우선순위 조정의 혜택을 못 받고, TCP 수준에서 JS 연결과 대역폭을 다툽니다.
+
+## 6. 생태계는 어느 방향으로 가고 있나
+
+다른 프레임워크는 이미 "SSR 앱의 JS는 낮은 우선순위로 받는다"는 방향을 정했습니다.
+
+|  | 첫 로드 JS를 내보내는 방식 | Chrome 우선순위 |
+| --- | --- | --- |
+| React (`bootstrapModules`) | modulepreload + `fetchPriority="low"` | Low |
+| Next.js | `<script async>` (React 기본값 상속) | Low |
+| TanStack Router / Start | 2026-10 PR #8212부터 manifest preload 전부 `low` | Low |
+| **React Router v7** | `<Scripts />`의 modulepreload, 우선순위 옵션 없음 | **High** |
+
+**TanStack Router** [PR #8212](https://github.com/TanStack/router/pull/8212)("perf: lower manifest script preload priority", 2026-10-16 머지)의 설명이 이 문제를 정확히 요약합니다.
+
+> Server-rendered HTML doesn't need this JavaScript to paint. Until now Chrome fetched it at High, so on bandwidth-bound connections it competed with render-blocking stylesheets, fonts and in-viewport images. With `low`, those go first, and the JS still arrives in time for hydration.
+
+PR에 적힌 측정값은 preload 71개(약 445KB)에서 모바일 FCP 4.44초 → 2.87초, hydration 6.71초 → 6.58초였습니다.
+
+**React Router**에는 이 PR이 머지되고 나흘 뒤, 같은 문제를 제기한 이슈 [remix-run/react-router#15662](https://github.com/remix-run/react-router/issues/15662)("`<Scripts>` route modulepreloads fetch at High priority and delay render-blocking CSS / LCP - no way to set fetchPriority", 2026-10-20)가 열려 있습니다. HTTP/2 + Slow 4G에서 약 150개의 modulepreload가 모두 High로 나가 렌더 차단 CSS를 밀어낸다는 재현과 함께, SSR 스트림을 고쳐 라우트 preload에 `fetchPriority="low"`를 붙이는 우회책이 제시돼 있습니다. 이 글을 쓰는 시점까지 메인테이너 답변은 없습니다. `<Scripts />`가 받는 옵션은 `crossOrigin`과 `integrity`뿐입니다.
+
+그렇다면 React Router v7에서도 우회책대로 `low`를 붙이면 끝날까요?
+
+## 7. 그대로 따라 하면 생기는 함정: Low 요청 동시 제한
+
+사례 앱에서<span style="color:#e03e3e">(확인 필요: 5장 측정과 같은 조건·같은 빌드인지. 기본 FCP가 5장은 4.3초, 여기는 4.51초)</span> `<Scripts />`를 감싸 라우트 JS의 modulepreload에만 `fetchPriority="low"`를 붙여 봤습니다. hydration을 시작하는 entry와 React·라우터 런타임은 High로 두었습니다.
+
+```json
+{
+  "type": "figure",
+  "number": 8,
+  "title": "우선순위만 내렸을 때 (표준 감속 조건)",
+  "legend": [
+    { "label": "빈 화면", "tone": "muted" },
+    { "label": "보이지만 반응 없음", "tone": "lavender" }
+  ],
+  "body": [
+    {
+      "type": "timeline",
+      "axis": { "max": 20, "step": 5, "unit": "s" },
+      "labelWidth": 20,
+      "rows": [
+        {
+          "label": "기본 `<Scripts />`",
+          "bars": [
+            { "from": 0, "to": 4.51, "tone": "muted" },
+            { "from": 4.51, "to": 9.2, "tone": "lavender", "top": "FCP 4.51", "after": "{violet|9.20}" }
+          ]
+        },
+        {
+          "label": "라우트 JS 를 Low",
+          "bars": [
+            { "from": 0, "to": 2.65, "tone": "muted" },
+            { "from": 2.65, "to": 18.5, "tone": "lavender", "top": "FCP 2.65", "after": "{danger|18.50 (+101%)}" }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "같은 눈금입니다. 회색이 짧아진 만큼 보라가 길어졌습니다."
+}
+```
+
+| 지표 | 기본 | 라우트 JS Low |
+| --- | --- | --- |
+| FCP | 4.51s | **2.65s** |
+| LCP | 5.40s | **2.73s** |
+| hydration 끝 | 9.20s | <b style="color:#e03e3e">18.50s (+101%)</b> |
+
+FCP와 LCP는 절반 가까이 줄었는데 hydration이 두 배가 됐습니다. 총량이 같으면 JS가 끝나는 시각도 같아야 했는데 말이죠. 네트워크 기록을 열어 요청이 *출발한* 시각을 보니, 대역폭이 아니라 출발 자체가 막혀 있었습니다.
+
+```json
+{
+  "type": "figure",
+  "number": 9,
+  "title": "High 135개 vs Low 135개, 요청이 출발하는 방식",
+  "body": [
+    {
+      "type": "columns",
+      "divider": true,
+      "columns": [
+        {
+          "title": "High: 0초에 145개 동시 출발",
+          "sub": "2초 시점에 108개가 동시에 받는 중",
+          "body": [
+            {
+              "type": "timeline",
+              "labelWidth": 0,
+              "dense": true,
+              "axis": {
+                "max": 20,
+                "step": 10,
+                "unit": "s"
+              },
+              "rows": [
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 4.78,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 3.3,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 7.6,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 2.62,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 6.61,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 5.14,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 2.5,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 6.36,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 2.32,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 5.73,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 2.6,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 2.78,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 5.65,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 9.11,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 3.06,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 3.92,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 7.4,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 10.15,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 6.96,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 5.41,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 10.4,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 10.6,
+                      "tone": "accent"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "size": "sm",
+              "text": "마지막 JS 도착 10.6s"
+            }
+          ]
+        },
+        {
+          "title": "Low: 같은 출처에 동시 6개까지",
+          "sub": "135개 ÷ 6 ≈ 23번 × 왕복 0.59s",
+          "body": [
+            {
+              "type": "grid",
+              "count": 138,
+              "columns": 23,
+              "tone": "accent"
+            },
+            {
+              "type": "text",
+              "tone": "danger",
+              "strong": true,
+              "text": "마지막 JS 도착 19.9s"
+            },
+            {
+              "type": "text",
+              "size": "sm",
+              "text": "한 칸 = 요청 하나. 앞 칸이 끝나야 다음이 출발"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "왼쪽은 요청 일부만 그렸습니다. 오른쪽 계단은 실측 마지막 도착 시각에 맞춘 모형입니다."
+}
+```
+
+Chromium의 `resource_scheduler.cc`에는 지연 가능 요청(Low 이하)에 대한 제한이 있습니다. 탭 전체에서 동시 10개, 같은 출처에서 동시 6개입니다. HTTP/2 연결에서는 원래 이 제한이 꺼져 있습니다. 서버가 우선순위를 알아서 처리한다고 보기 때문입니다. 하지만 **네트워크가 느리다고 추정되면(대략 3G 이하) 켜집니다.** 왕복 562.5ms 감속은 그 구간에 들어갑니다.
+
+그래서 라우트 JS 135개<span style="color:#e03e3e">(확인 필요: 5장은 전체 130개, 8장은 115개)</span>를 Low로 내리자 Chrome이 6개씩만 내보냈고, 왕복 약 0.59초씩 23번에 걸쳐 차례로 나갔습니다. 회선은 놀고 있는데 요청이 출발을 못 합니다. 대역폭을 나눠 쓰는 문제를 풀었더니 이번엔 **출발 순서표**에 걸린 겁니다.
+
+4장에서 HTTP/2에서는 파일 개수가 예전만큼 중요하지 않다고 했습니다. Low 요청에서는 그 전제가 깨집니다. 줄을 서는 곳이 HTTP/1.1 시절처럼 다시 브라우저 안으로 돌아오고, 파일 개수가 곧 줄의 길이가 됩니다.
+
+<aside>
+💡 <b>TanStack은 143개에서도 hydration이 그대로였다는데?</b><br />PR #8212에는 preload 143개에서도 "all JS done 6.56s → 6.47s"였다는 측정이 있습니다. 차이는 측정 조건이 Chrome의 "느린 망" 판정 구간에 들어가느냐에 있다고 봅니다. 왕복 지연이 그 구간 밖이면 HTTP/2에서 Low 요청이 붙잡히지 않습니다. 반대로 실제 사용자 중 느린 회선에 있는 사람, 즉 개선이 가장 필요한 사람에게는 이 제한이 걸립니다.
+</aside>
+
+Low 전략은 **첫 로드 JS 파일 수가 적다는 전제**에서 안전합니다. 같은 감속 조건에서 Next.js로 만든 대형 이커머스 세 곳의 첫 로드 JS는 27개·68개·83개였습니다. React Router v7 앱은 라우트 조합마다 작은 청크가 생기기 쉬워 100개를 넘기기 쉽습니다.
+
+```json
+{
+  "type": "figure",
+  "number": 10,
+  "title": "첫 로드 JS 파일 수",
+  "body": [
+    {
+      "type": "bars",
+      "max": 140,
+      "ticks": [],
+      "ref": { "at": 6, "label": "점선 = 6개 (Low 요청이 같은 출처에서 동시에 나갈 수 있는 수)" },
+      "groups": [
+        { "label": "사례 앱 (묶기 전)", "values": [{ "value": 135, "tone": "danger" }] },
+        { "label": "이커머스 C", "values": [{ "value": 83, "tone": "neutral" }] },
+        { "label": "이커머스 B", "values": [{ "value": 68, "tone": "neutral" }] },
+        { "label": "이커머스 A", "values": [{ "value": 27, "tone": "neutral" }] },
+        { "label": "사례 앱 (묶은 뒤)", "strong": true, "values": [{ "value": 16, "tone": "violet" }] }
+      ]
+    }
+  ],
+  "caption": "135개를 Low로 내리면 6칸짜리 줄에 23번 서야 하지만, 16개라면 3번이면 끝납니다."
+}
+```
+
+## 8. 방향: 파일 수를 먼저 줄이고, 그다음 낮춘다
+
+결론은 순서입니다.
+
+1. **첫 로드 JS를 수십 개 아래로 묶는다.** Vite(내부 Rollup)는 기본적으로 "같은 라우트 조합이 함께 쓰는 코드끼리 한 파일"로 청크를 나눕니다. 라우트가 많을수록 조합이 늘고 청크가 잘게 쪼개집니다. `manualChunks`로 라이브러리를 vendor 청크로 묶는 것만으로는 앱 코드가 그대로 남습니다.
+2. **그다음 라우트 JS만 Low로 내린다.** entry와 그것이 정적으로 import하는 셸 청크는 High로 둡니다.
+
+사례 앱에서는 Vite 6의 `manualChunks`로 앱 코드까지 묶으려 했지만 47개 아래로 내려가면 청크끼리 서로 import하는 순환이 생겨 빌드가 깨졌습니다. Vite 8에서 번들러가 Rolldown으로 바뀌며 생긴 `codeSplitting.groups`로 두 층을 나눠 묶었습니다.
+
+- **라이브러리 층**: 패키지 이름으로 고름 (react·react-router·query 등 → `vendor-react`)
+- **앱 코드 층**: 파일이 "어느 폴더에 있나"가 아니라 "어느 라우트가 실제로 쓰나"로 고름. 셸(`root.tsx`·`entry.client.tsx`)과 주요 라우트에서 출발해 import를 따라가고, 쓰는 라우트 조합이 같은 모듈끼리 한 청크로.
+
+React Router는 7.14부터 Vite 8을 peer로 받습니다. 상품 상세 첫 로드 JS가 115개에서 16개가 됐고, 그 위에 우선순위를 얹었습니다.
+
+```json
+{
+  "type": "figure",
+  "number": 11,
+  "title": "조합별 변화율 (사례 앱)",
+  "legend": [
+    {
+      "label": "FCP 변화율",
+      "tone": "info"
+    },
+    {
+      "label": "hydration 변화율",
+      "tone": "violet"
+    }
+  ],
+  "body": [
+    {
+      "type": "bars",
+      "min": -50,
+      "max": 105,
+      "ticks": [
+        -50,
+        -25,
+        0,
+        25,
+        50,
+        100
+      ],
+      "unit": "%",
+      "groups": [
+        {
+          "label": "우선순위만",
+          "sub": "JS 115~135개",
+          "values": [
+            {
+              "value": -42,
+              "tone": "info"
+            },
+            {
+              "value": 101,
+              "tone": "violet",
+              "text": "{danger|+101}"
+            }
+          ]
+        },
+        {
+          "label": "Vite 6 묶기",
+          "sub": "JS 47개",
+          "values": [
+            {
+              "value": -20.5,
+              "tone": "info"
+            },
+            {
+              "value": -19.5,
+              "tone": "violet"
+            }
+          ]
+        },
+        {
+          "label": "Vite 8 묶기",
+          "sub": "JS 16개",
+          "values": [
+            {
+              "value": -37,
+              "tone": "info"
+            },
+            {
+              "value": -17,
+              "tone": "violet"
+            }
+          ]
+        },
+        {
+          "label": "묶기 + 우선순위",
+          "sub": "JS 16개, 라우트만 Low",
+          "strong": true,
+          "values": [
+            {
+              "value": -44,
+              "tone": "info"
+            },
+            {
+              "value": -25,
+              "tone": "violet"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "왼쪽이 빨라진 것입니다. \"우선순위만\" 줄 하나만 hydration이 오른쪽으로 튀어나갑니다. 이 줄만 대조 빌드가 달라 변화율로만 비교합니다."
+}
+```
+
+```json
+{
+  "type": "figure",
+  "number": 12,
+  "title": "세 단계의 첫 화면 (사례 앱)",
+  "legend": [
+    { "label": "빈 화면", "tone": "muted" },
+    { "label": "보이지만 반응 없음", "tone": "lavender" }
+  ],
+  "body": [
+    {
+      "type": "timeline",
+      "axis": { "max": 8, "step": 2, "unit": "s" },
+      "labelWidth": 24,
+      "rows": [
+        {
+          "label": "기본",
+          "sub": "JS 115개 전부 High",
+          "bars": [
+            { "from": 0, "to": 3.87, "tone": "muted" },
+            { "from": 3.87, "to": 7.34, "tone": "lavender", "top": "FCP 3.87", "after": "{violet|7.34}" }
+          ]
+        },
+        {
+          "label": "묶기",
+          "sub": "JS 16개 High",
+          "bars": [
+            { "from": 0, "to": 2.44, "tone": "muted" },
+            { "from": 2.44, "to": 6.1, "tone": "lavender", "top": "FCP 2.44", "after": "{violet|6.10}" }
+          ]
+        },
+        {
+          "label": "묶기 + 우선순위",
+          "sub": "셸 High · 라우트 Low",
+          "strong": true,
+          "bars": [
+            { "from": 0, "to": 2.16, "tone": "muted" },
+            { "from": 2.16, "to": 5.52, "tone": "lavender", "top": "FCP 2.16", "after": "{violet|5.52}" }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "회색(빈 화면)과 보라(반응 없음)가 같이 줄어든 것이 \"우선순위만\" 실험과 다른 점입니다."
+}
+```
+
+파일이 16개면 Low 줄은 세 번이면 끝납니다. 그래서 이번에는 hydration이 늦어지지 않고 오히려 당겨졌습니다. 세 단계를 한 표로 모으면 이렇습니다(기본 대비 변화율).
+
+| 지표 | 라우트 JS만 Low | 묶기 + 라우트 JS Low |
+| --- | --- | --- |
+| FCP | −41% | **−44%** |
+| hydration 끝 | <span style="color:#e03e3e">+101%</span> | **−25%** |
+| Lighthouse 모바일 | — | **68 → 87** |
+
+우선순위만 바꾸면 FCP는 얻지만 hydration을 잃고, 묶기를 먼저 하면 둘 다 얻습니다. 두 줄은 대조 빌드가 달라 변화율로만 비교했습니다(아래 측정 조건 참고).
+
+### React Router v7에서 우선순위를 붙이는 규칙
+
+`<Scripts />`에 옵션이 없으므로, 감싸는 컴포넌트를 만들거나 SSR 스트림에서 `modulepreload` 링크에 속성을 더하는 방식이 됩니다. 어떤 방식이든 규칙은 같습니다.
+
+```diff
+// root.tsx
+- <Scripts />
++ <PrioritizedScripts />
+```
+
+```txt
+manifest.url, manifest.entry.module   → high  // hydration 시작 파일
+manifest.entry.imports (셸·런타임)     → high  // entry 실행에 필요
+라우트 모듈과 그 import                 → low   // 첫 페인트에 필요 없음
+handle 로 표시한 라우트                 → high  // 라우트별 되돌리기
+```
+
+hydration이 끝난 뒤 클라이언트 이동에서는 `<Scripts />`가 아무것도 그리지 않으므로 영향이 없습니다.
+
+### 순서가 뒤집히는 순간: 경고 없이 깨지는 청크 규칙
+
+```json
+{
+  "type": "figure",
+  "number": 13,
+  "title": "반영 순서",
+  "body": [
+    {
+      "type": "steps",
+      "items": [
+        {
+          "eyebrow": "A",
+          "title": "Vite 8 업그레이드",
+          "desc": "Rolldown 의 `codeSplitting.groups` 사용. React Router 7.14+ 가 Vite 8 을 받음"
+        },
+        {
+          "eyebrow": "B",
+          "title": "청크 묶기",
+          "desc": "첫 로드 JS 를 수십 개 아래로 + 그룹이 비면 빌드 실패 검사"
+        },
+        {
+          "eyebrow": "C",
+          "title": "라우트 JS Low",
+          "desc": "B가 운영에서 문제없음을 본 뒤"
+        },
+        {
+          "eyebrow": "RUM",
+          "title": "실사용자 확인",
+          "desc": "느린 회선 사용자를 따로 본다",
+          "full": true
+        }
+      ]
+    },
+    {
+      "type": "callout",
+      "tone": "danger",
+      "dashed": true,
+      "title": "하면 안 되는 조합: B 없이 C.",
+      "text": "라우트 파일을 옮기다 그룹 규칙이 아무것도 못 찾으면 Rolldown은 경고 없이 빌드에 성공하고 청크가 다시 100개로 흩어집니다. 그 상태에서 C가 켜져 있으면 그림 8의 hydration 두 배가 그대로 재현됩니다. 그래서 B에는 \"그룹이 비면 빌드 실패\" 검사를 함께 넣습니다."
+    }
+  ],
+  "caption": "청크 묶기(B)가 먼저, 우선순위 낮추기(C)는 그 뒤입니다. 순서를 바꾸면 그림 8이 그대로 재현됩니다."
+}
+```
+
+청크 그룹 규칙이 라우트 파일 경로에 기대고 있으면, 파일을 옮기는 순간 규칙이 아무것도 못 찾고 빌드는 경고 없이 성공합니다. 청크는 다시 100개로 흩어지고, 우선순위 낮추기가 켜져 있으면 그림 8의 hydration 두 배가 그대로 재현됩니다. 그래서 "그룹이 비면 빌드 실패" 검사를 청크 묶기와 함께 넣는 게 좋습니다.
+
+## 9. 청크를 묶을 때 조심할 것
+
+Vite는 JS 청크 하나마다 그 청크가 import한 CSS를 모아 CSS 파일 하나를 만듭니다. 그래서 JS를 묶으면 CSS도 같이 묶이고, 문제가 둘 생깁니다.
+
+**CSS 규칙 순서가 바뀔 수 있습니다.** 같은 우선순위의 CSS는 나중에 온 규칙이 이깁니다. 사례 앱에서는 개발 서버의 import 실행 순서를 기준으로 정하고, Next.js의 `cssChunking: 'strict'`와 같은 규칙(바로 옆에 붙어 있고 순서가 같은 것만 합친다)으로 묶는 Vite 플러그인을 만들어 해결했습니다.
+
+**lazy 청크가 공통 CSS를 다시 붙일 수 있습니다.** React Router는 7.9.5부터 일부 CSS 주소 끝에 `#`를 붙이고, Vite의 preload 헬퍼는 주소 문자열이 완전히 같은지만 비교합니다. 같은 파일을 다른 파일로 보고 head 끝에 한 번 더 넣습니다.
+
+```json
+{
+  "type": "figure",
+  "number": 14,
+  "title": "같은 CSS가 head에 두 번 들어가는 경우",
+  "body": [
+    {
+      "type": "panel",
+      "body": [
+        {
+          "type": "list",
+          "numbered": true,
+          "items": [
+            { "text": "app-shell.css**#**", "note": "공통 Dialog max-width: 320px" },
+            { "text": "app-pdp-shared.css**#**" },
+            { "text": "화면 CSS", "note": "이 화면만 max-width: 367px ✓" },
+            { "text": "사용자가 스크롤 → 리뷰 영역 lazy 청크 로드 → Vite가 \"app-shell.css 있나?\" 확인", "plain": true },
+            { "text": "app-shell.css", "note": "주소에 # 이 없어서 \"다른 파일\"로 판단, head 끝에 추가 → 320px가 다시 이김", "tone": "danger" }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "React Router는 7.9.5부터 화면 이동 때 lazy CSS가 지워지는 버그를 고치려고 일부 CSS 주소 끝에 `#`를 붙입니다. Vite의 preload 헬퍼는 주소 문자열이 완전히 같은지만 비교하므로 같은 파일을 알아보지 못합니다. 관련 이슈 react-router#14754는 열려 있고 고치는 PR #14793은 아직 머지되지 않았습니다."
+}
+```
+
+관련 이슈 [remix-run/react-router#14754](https://github.com/remix-run/react-router/issues/14754)("Duplicated styles with suspended components in multiple routes since v7.9.5")와 수정 PR [#14793](https://github.com/remix-run/react-router/pull/14793)은 아직 열려 있습니다. 청크를 묶어 공통 CSS가 커질수록 영향 범위가 넓어지므로, lazy 영역을 띄운 뒤 `<link>` 중복을 확인하는 검사를 두는 게 좋습니다.
+
+마지막으로 **대상 밖 라우트**도 봐야 합니다. "그 밖 전부"를 한 그룹으로 묶으면, 로그인처럼 작은 라우트가 주요 라우트와 겹치는 모듈 몇 개 때문에 큰 공용 청크를 통째로 받게 됩니다. 사례 앱에서는 로그인 첫 로드가 9% 늘었습니다.
+
+## 10. 내 앱도 이 문제일까: 점검 순서
+
+1. **HTML에서 modulepreload 개수를 센다.** 페이지 소스에서 `rel="modulepreload"`를 세 봅니다. 수십 개를 넘으면 후보입니다.
+2. **DevTools Network 탭에 Priority 열을 켠다.** modulepreload가 High로, CSS와 같은 시점에 출발하는지 봅니다.
+3. **느린 회선에서 잰다.** Lighthouse라면 기본 시뮬레이션(Lantern) 대신 `--throttling-method=devtools`로 실제 감속을 겁니다. 시뮬레이션은 우선순위와 대역폭 경쟁을 실제와 다르게 계산해서 이 문제가 잘 안 보입니다.
+4. **FCP 전 바이트를 종류별로 더한다.** CSS보다 JS가 압도적이면 대역폭 경쟁입니다.
+5. **hydration도 같이 잰다.** FCP만 보고 우선순위를 내리면 hydration이 두 배가 돼도 모릅니다. hydration 완료 시점에 `performance.mark`를 남겨 두면 비교가 쉽습니다.
+
+## 11. 마치며
+
+SSR 프레임워크의 첫 화면 성능은 "무엇을 보내느냐"만큼 "**무엇을 먼저 받게 하느냐**"에 달려 있습니다. React와 Next.js, TanStack은 SSR 앱의 JS를 Low로 받는 쪽으로 정리했고, React Router도 같은 요청을 받고 있습니다. 다만 React Router v7 앱은 라우트 청크가 잘게 쪼개지기 쉬워서, 우선순위만 바꾸면 Chrome의 Low 요청 동시 제한에 걸립니다.
+
+그래서 지금 할 수 있는 방향은 이렇습니다. 첫 로드 JS를 수십 개 아래로 묶고, 그다음 라우트 JS만 낮춥니다. 언젠가 `<Scripts />`에 우선순위 옵션이 생기더라도, 파일 수를 먼저 줄여야 한다는 점은 그대로일 겁니다.
+
+---
+
+<details>
+<summary>측정 조건 (사례 앱)</summary>
+
+- 모바일 Lighthouse 12.8.2, `--throttling-method=devtools`(왕복 562.5ms · 약 1.6Mbps · CPU 4배), headless Chrome for Testing, HTTP/2, 교차 5회 중앙값.
+- 같은 기준 커밋의 대조 빌드와 번갈아 측정. 그림 11의 "우선순위만" 줄은 대조 빌드가 달라 변화율로만 비교.
+- hydration 끝: 앱에서 hydration 완료 시 남기는 자체 마크.
+- DevTools 감속은 HTTP/2 우선순위 처리를 실제 망과 다르게 흉내 냅니다. 실사용자 수치(RUM)로 다시 확인할 예정입니다.
+
+</details>
+
+<details>
+<summary>참고 링크</summary>
+
+- [remix-run/react-router#15662](https://github.com/remix-run/react-router/issues/15662) — `<Scripts>` modulepreload 우선순위 이슈
+- [TanStack/router#8212](https://github.com/TanStack/router/pull/8212) — manifest preload를 `low`로
+- [remix-run/react-router#14754](https://github.com/remix-run/react-router/issues/14754) · [#14793](https://github.com/remix-run/react-router/pull/14793) — v7.9.5 이후 CSS 중복
+- Chromium `net/.../resource_scheduler.cc` — 지연 가능 요청 동시 제한
+- [web.dev — Preload modules](https://web.dev/articles/modulepreload)
+- [MDN — rel=modulepreload](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/modulepreload)
+- [HTML 명세 — modulepreload](https://html.spec.whatwg.org/multipage/links.html#link-type-modulepreload)
+- [web.dev — Understanding the critical path](https://web.dev/learn/performance/understanding-the-critical-path)
+- [web.dev — Don't fight the browser preload scanner](https://web.dev/articles/preload-scanner)
+- [web.dev — Optimize resource loading with the Fetch Priority API](https://web.dev/articles/fetch-priority)
+- [web.dev — Assist the browser with resource hints](https://web.dev/learn/performance/resource-hints)
+
+</details>

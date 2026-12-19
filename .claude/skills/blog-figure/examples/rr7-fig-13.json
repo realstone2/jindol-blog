@@ -1,0 +1,41 @@
+{
+  "type": "figure",
+  "number": 13,
+  "title": "반영 순서",
+  "body": [
+    {
+      "type": "steps",
+      "items": [
+        {
+          "eyebrow": "A",
+          "title": "Vite 8 업그레이드",
+          "desc": "Rolldown 의 `codeSplitting.groups` 사용. React Router 7.14+ 가 Vite 8 을 받음"
+        },
+        {
+          "eyebrow": "B",
+          "title": "청크 묶기",
+          "desc": "첫 로드 JS 를 수십 개 아래로 + 그룹이 비면 빌드 실패 검사"
+        },
+        {
+          "eyebrow": "C",
+          "title": "라우트 JS Low",
+          "desc": "B가 운영에서 문제없음을 본 뒤"
+        },
+        {
+          "eyebrow": "RUM",
+          "title": "실사용자 확인",
+          "desc": "느린 회선 사용자를 따로 본다",
+          "full": true
+        }
+      ]
+    },
+    {
+      "type": "callout",
+      "tone": "danger",
+      "dashed": true,
+      "title": "하면 안 되는 조합: B 없이 C.",
+      "text": "라우트 파일을 옮기다 그룹 규칙이 아무것도 못 찾으면 Rolldown은 경고 없이 빌드에 성공하고 청크가 다시 100개로 흩어집니다. 그 상태에서 C가 켜져 있으면 그림 8의 hydration 두 배가 그대로 재현됩니다. 그래서 B에는 \"그룹이 비면 빌드 실패\" 검사를 함께 넣습니다."
+    }
+  ],
+  "caption": "청크 묶기(B)가 먼저, 우선순위 낮추기(C)는 그 뒤입니다. 순서를 바꾸면 그림 8이 그대로 재현됩니다."
+}

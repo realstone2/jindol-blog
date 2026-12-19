@@ -1,0 +1,44 @@
+{
+  "type": "figure",
+  "number": 12,
+  "title": "세 단계의 첫 화면 (사례 앱)",
+  "legend": [
+    { "label": "빈 화면", "tone": "muted" },
+    { "label": "보이지만 반응 없음", "tone": "lavender" }
+  ],
+  "body": [
+    {
+      "type": "timeline",
+      "axis": { "max": 8, "step": 2, "unit": "s" },
+      "labelWidth": 24,
+      "rows": [
+        {
+          "label": "기본",
+          "sub": "JS 115개 전부 High",
+          "bars": [
+            { "from": 0, "to": 3.87, "tone": "muted" },
+            { "from": 3.87, "to": 7.34, "tone": "lavender", "top": "FCP 3.87", "after": "{violet|7.34}" }
+          ]
+        },
+        {
+          "label": "묶기",
+          "sub": "JS 16개 High",
+          "bars": [
+            { "from": 0, "to": 2.44, "tone": "muted" },
+            { "from": 2.44, "to": 6.1, "tone": "lavender", "top": "FCP 2.44", "after": "{violet|6.10}" }
+          ]
+        },
+        {
+          "label": "묶기 + 우선순위",
+          "sub": "셸 High · 라우트 Low",
+          "strong": true,
+          "bars": [
+            { "from": 0, "to": 2.16, "tone": "muted" },
+            { "from": 2.16, "to": 5.52, "tone": "lavender", "top": "FCP 2.16", "after": "{violet|5.52}" }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "회색(빈 화면)과 보라(반응 없음)가 같이 줄어든 것이 \"우선순위만\" 실험과 다른 점입니다."
+}

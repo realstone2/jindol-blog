@@ -1,0 +1,52 @@
+{
+  "type": "figure",
+  "number": 6,
+  "title": "회선을 누가 쓰고 있나 (개념도)",
+  "legend": [
+    { "label": "CSS·폰트", "tone": "info" },
+    { "label": "JS", "tone": "accent" }
+  ],
+  "body": [
+    {
+      "type": "panel",
+      "title": "지금: 둘 다 High → 나눠 씀",
+      "body": [
+        {
+          "type": "timeline",
+          "labelWidth": 22,
+          "rows": [
+            {
+              "label": "회선 폭 = 100%",
+              "bars": [
+                { "from": 0, "to": 6.7, "tone": "info", "thin": true },
+                { "from": 0, "to": 10, "tone": "accent", "lane": 1 }
+              ]
+            }
+          ],
+          "markers": [{ "at": 6.7, "label": "FCP", "tone": "info" }]
+        }
+      ]
+    },
+    {
+      "type": "panel",
+      "title": "CSS가 먼저라면",
+      "body": [
+        {
+          "type": "timeline",
+          "labelWidth": 22,
+          "rows": [
+            {
+              "label": "같은 총량, 다른 순서",
+              "bars": [
+                { "from": 0, "to": 2.1, "tone": "info" },
+                { "from": 2.1, "to": 10, "tone": "accent" }
+              ]
+            }
+          ],
+          "markers": [{ "at": 2.1, "label": "FCP", "tone": "info" }]
+        }
+      ]
+    }
+  ],
+  "caption": "실측 아닌 개념도입니다. 아래 그림에서 JS가 끝나는 시각은 위와 같습니다. 총량이 같으니까요. 바뀌는 건 CSS가 끝나는 시각, 즉 FCP뿐입니다. 이론상으로는 hydration을 잃지 않고 FCP만 당길 수 있습니다."
+}
