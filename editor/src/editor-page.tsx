@@ -20,8 +20,13 @@ export function EditorPage({ github, slug, status }: { github: GitHub; slug?: st
   const [error, setError] = useState<string | null>(null);
   const [backup, setBackup] = useState<Post | null>(null);
   const [dialog, setDialog] = useState<{ target: FigureBlock | null; context: string; at: number } | null>(null);
-  const [view, setView] = useState<"split" | "write" | "preview">("split");
+  const isMobile = useIsMobile();
+  const [view, setView] = useState<"split" | "write" | "preview">(() => (isMobileNow() ? "write" : "split"));
   const editor = useRef<ReactCodeMirrorRef>(null);
+
+  useEffect(() => {
+    if (isMobile && view === "split") setView("write");
+  }, [isMobile, view]);
 
   /* 불러오기 + 저장 안 된 변경(백업) 확인 */
   useEffect(() => {
@@ -187,7 +192,7 @@ export function EditorPage({ github, slug, status }: { github: GitHub; slug?: st
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <div className="flex rounded-full bg-sub p-0.5 text-[13px]">
-            {(["write", "split", "preview"] as const).map((mode) => (
+            {(isMobile ? (["write", "preview"] as const) : (["write", "split", "preview"] as const)).map((mode) => (
               <button
                 key={mode}
                 type="button"
@@ -203,7 +208,7 @@ export function EditorPage({ github, slug, status }: { github: GitHub; slug?: st
             onClick={() => openFigureDialog()}
             className="h-9 rounded-full border border-wood-soft px-4 text-[14px] font-bold text-wood-strong hover:bg-sub"
           >
-            ✨ {cursorInFigure ? "이 그림 고치기" : "그림 만들기"}
+            ✨ {isMobile ? "그림" : cursorInFigure ? "이 그림 고치기" : "그림 만들기"}
           </button>
           <button
             type="button"
@@ -211,7 +216,7 @@ export function EditorPage({ github, slug, status }: { github: GitHub; slug?: st
             disabled={!dirty || saveState === "saving"}
             className="h-9 rounded-full bg-ink px-4 text-[14px] font-bold text-cream disabled:opacity-40"
           >
-            저장 ⌘S
+            {isMobile ? "저장" : "저장 ⌘S"}
           </button>
           {slug && (
             <button
@@ -255,13 +260,18 @@ export function EditorPage({ github, slug, status }: { github: GitHub; slug?: st
 
       <div className="flex min-h-0 flex-1">
         {view !== "preview" && (
-          <section className={`flex min-h-0 flex-col ${view === "split" ? "w-1/2 border-r border-line" : "w-full"}`}>
+          <section
+            className={`flex min-h-0 flex-col ${view === "split" ? "w-1/2 border-r border-line" : "w-full"} ${
+              isMobile ? "overflow-y-auto" : ""
+            }`}
+          >
             <MetaFields post={post} onChange={update} />
-            <div className="ed-code min-h-0 flex-1 overflow-hidden">
+            <div className={`ed-code ${isMobile ? "" : "min-h-0 flex-1 overflow-hidden"}`}>
               <CodeMirror
                 ref={editor}
                 value={post.body}
-                height="100%"
+                height={isMobile ? "auto" : "100%"}
+                minHeight={isMobile ? "60vh" : undefined}
                 basicSetup={{ foldGutter: false, highlightActiveLineGutter: true }}
                 extensions={[markdown(), EditorView.lineWrapping, imageHandlers]}
                 onChange={(body) => update({ body })}
@@ -337,6 +347,24 @@ function MetaFields({ post, onChange }: { post: Post; onChange: (patch: Partial<
       />
     </div>
   );
+}
+
+/**
+ * 좁은 화면: 나란히 보기 대신 쓰기/미리보기 전환, 에디터는 내용만큼 늘어나고
+ * 바깥 영역이 통째로 스크롤된다 (모바일 브라우저는 안쪽 스크롤 상자를 다루기 어렵다).
+ */
+const MOBILE_QUERY = "(max-width: 767px)";
+const isMobileNow = () => window.matchMedia(MOBILE_QUERY).matches;
+
+function useIsMobile() {
+  const [mobile, setMobile] = useState(isMobileNow);
+  useEffect(() => {
+    const query = window.matchMedia(MOBILE_QUERY);
+    const onChange = () => setMobile(query.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+  return mobile;
 }
 
 /** 커서가 있는 줄이 끝난 뒤 빈 줄을 두고 블록을 넣는다 */

@@ -2,10 +2,12 @@
 @source "../../app";
 @source "./";
 
-html, body, #root { height: 100%; }
+html, body { height: 100%; }
+#root { height: 100dvh; }
 body { background: var(--color-page); color: var(--color-body); font-family: var(--font-sans); }
 
 /* 코드 에디터 */
+.ed-code > div { height: 100%; } /* @uiw 래퍼: 높이가 없으면 안쪽 스크롤이 생기지 않는다 */
 .ed-code .cm-editor { height: 100%; font-size: 14.5px; background: transparent; }
 .ed-code .cm-editor.cm-focused { outline: none; }
 .ed-code .cm-scroller { font-family: var(--font-mono); line-height: 1.7; padding: 8px 0 120px; }
