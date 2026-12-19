@@ -1,0 +1,47 @@
+{
+  "type": "figure",
+  "number": 2,
+  "title": "modulepreload가 없을 때와 있을 때",
+  "body": [
+    {
+      "type": "columns",
+      "divider": true,
+      "columns": [
+        {
+          "title": "없을 때: import를 발견할 때마다 왕복 1번",
+          "body": [
+            {
+              "type": "timeline",
+              "labelWidth": 0,
+              "rows": [
+                { "bars": [{ "from": 0, "to": 1, "tone": "accent", "text": "entry" }] },
+                { "bars": [{ "from": 1.1, "to": 2.1, "tone": "accent", "text": "route" }] },
+                { "bars": [{ "from": 2.2, "to": 3.2, "tone": "accent", "text": "feature" }] },
+                { "bars": [{ "from": 3.3, "to": 4.3, "tone": "accent", "text": "ui" }] }
+              ]
+            },
+            { "type": "text", "size": "sm", "text": "깊이 4 = 왕복 4번. 느린 회선에서 왕복 1번은 0.5초가 넘습니다." }
+          ]
+        },
+        {
+          "title": "modulepreload: 목록을 HTML에 미리 펼침",
+          "body": [
+            {
+              "type": "timeline",
+              "labelWidth": 0,
+              "axis": { "max": 4.3 },
+              "rows": [
+                { "bars": [{ "from": 0, "to": 1, "tone": "accent", "text": "entry" }] },
+                { "bars": [{ "from": 0, "to": 1, "tone": "accent", "text": "route", "after": "… × 130" }] },
+                { "bars": [{ "from": 0, "to": 1, "tone": "accent", "text": "feature" }] },
+                { "bars": [{ "from": 0, "to": 1, "tone": "accent", "text": "ui" }] }
+              ]
+            },
+            { "type": "text", "size": "sm", "text": "왕복 1번에 전부 시작. React Router가 이 목록을 만들어 줍니다. 대신 130개가 한꺼번에 출발합니다." }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "React Router가 modulepreload를 쓰는 이유는 정당합니다. 이걸 없애면 hydration이 계단만큼 늦어집니다. 문제는 \"언제 받을지\"가 아니라 \"얼마나 급한 것으로 받을지\"였습니다."
+}

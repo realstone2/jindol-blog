@@ -1,0 +1,63 @@
+{
+  "type": "figure",
+  "number": 4,
+  "title": "HTTP/1.1과 HTTP/2에서 요청이 기다리는 곳",
+  "legend": [
+    { "label": "CSS", "tone": "info" },
+    { "label": "JS", "tone": "accent" },
+    { "label": "대기 중인 요청", "tone": "muted" }
+  ],
+  "body": [
+    {
+      "type": "columns",
+      "divider": true,
+      "columns": [
+        {
+          "title": "HTTP/1.1",
+          "sub": "연결 1개 = 한 번에 요청 1개, 출처당 연결 최대 6개",
+          "body": [
+            {
+              "type": "row",
+              "connector": "arrow",
+              "align": "center",
+              "items": [
+                { "type": "grid", "count": 7, "columns": 1, "tone": "muted", "size": "sm" },
+                {
+                  "type": "panel",
+                  "body": [
+                    {
+                      "type": "timeline",
+                      "labelWidth": 0,
+                      "dense": false,
+                      "axis": { "max": 10 },
+                      "rows": [
+                        { "bars": [{ "from": 0, "to": 3, "tone": "info", "thin": true }, { "from": 3.2, "to": 7.6, "tone": "accent", "thin": true }] },
+                        { "bars": [{ "from": 0, "to": 6.3, "tone": "accent", "thin": true }, { "from": 6.5, "to": 8.2, "tone": "info", "thin": true }] },
+                        { "bars": [{ "from": 0, "to": 1.8, "tone": "info", "thin": true }, { "from": 2, "to": 7.6, "tone": "accent", "thin": true }] },
+                        { "bars": [{ "from": 0, "to": 5.4, "tone": "accent", "thin": true }, { "from": 5.6, "to": 9.2, "tone": "accent", "thin": true }] },
+                        { "bars": [{ "from": 0, "to": 2.2, "tone": "info", "thin": true }, { "from": 2.4, "to": 8.4, "tone": "accent", "thin": true }] },
+                        { "bars": [{ "from": 0, "to": 4.4, "tone": "accent", "thin": true }, { "from": 4.6, "to": 6.8, "tone": "info", "thin": true }] }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            { "type": "text", "size": "sm", "text": "연결 6개 = 차선 6개. 우선순위 = 빈 차선에 누구를 먼저 넣나. 파일이 많을수록 대기열이 길어짐 → 파일 합치기가 효과적" }
+          ]
+        },
+        {
+          "title": "HTTP/2",
+          "sub": "연결 1개에 요청 수십 개를 섞어 보냄",
+          "body": [
+            { "type": "text", "size": "sm", "text": "요청은 거의 다 바로 출발 →" },
+            { "type": "strip", "pattern": ["info", "accent", "accent"], "repeat": 18 },
+            { "type": "text", "size": "sm", "text": "서버가 우선순위 표시를 보고 응답 조각을 섞어 보냄. 같은 High끼리는 회선을 나눠 씀" },
+            { "type": "text", "size": "sm", "text": "파일 개수보다 총 바이트와 우선순위가 중요. 도메인이 다르면 연결도 달라 서로의 우선순위를 모름" }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "HTTP/1.1에서 우선순위는 브라우저가 대기열 순서로 지킵니다. HTTP/2에서는 우선순위가 서버로 넘어가는 표시가 되고, 브라우저는 보통 요청을 붙잡지 않습니다. 그래서 Chrome은 HTTP/2 연결에서 Low 요청 동시 제한을 평소에는 끄는데, 이 예외가 뒤에서 다시 나옵니다."
+}

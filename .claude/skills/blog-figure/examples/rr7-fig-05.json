@@ -1,0 +1,42 @@
+{
+  "type": "figure",
+  "number": 5,
+  "title": "예: JS 735KB + CSS 59KB, 회선 폭과 순서에 따른 CSS 도착 시각",
+  "legend": [
+    { "label": "CSS 다 받는 시점까지", "tone": "info" },
+    { "label": "JS 다 받는 시점까지", "tone": "accent" }
+  ],
+  "body": [
+    {
+      "type": "timeline",
+      "axis": { "max": 4, "step": 1, "unit": "s" },
+      "labelWidth": 30,
+      "rows": [
+        {
+          "label": "넓은 회선 50Mbps",
+          "bars": [
+            { "from": 0, "to": 0.02, "tone": "info", "thin": true },
+            { "from": 0, "to": 0.13, "tone": "accent", "lane": 1, "thin": true, "after": "0.13s · 순서 상관없음" }
+          ]
+        },
+        {
+          "label": "좁은 회선 1.6Mbps",
+          "sub": "CSS·JS 둘 다 High",
+          "bars": [
+            { "from": 0, "to": 3.8, "tone": "info", "thin": true, "after": "{info|CSS 3.8s}" },
+            { "from": 0, "to": 4, "tone": "accent", "lane": 1, "thin": true }
+          ]
+        },
+        {
+          "label": "좁은 회선 1.6Mbps",
+          "sub": "CSS 먼저",
+          "bars": [
+            { "from": 0, "to": 0.3, "tone": "info", "thin": true, "after": "{info|CSS 0.3s}" },
+            { "from": 0, "to": 4, "tone": "accent", "lane": 1, "thin": true }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "대역폭만으로 계산한 값이라 왕복 지연은 빠져 있고, \"둘 다 High\" 줄의 CSS 3.8초는 실측값입니다. JS가 끝나는 시각은 어느 줄이든 같습니다. 개발자 노트북과 사무실 와이파이에서는 첫 줄만 보이기 때문에 이 문제가 잘 드러나지 않습니다."
+}

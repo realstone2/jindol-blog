@@ -1,5 +1,6 @@
 @import "pretendard/dist/web/static/pretendard.css";
 @import "tailwindcss";
+@import "./figure/figure.css";
 
 @theme {
   --font-sans: "Pretendard", ui-sans-serif, system-ui, sans-serif;

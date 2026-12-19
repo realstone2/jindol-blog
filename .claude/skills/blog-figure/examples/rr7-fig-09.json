@@ -1,0 +1,258 @@
+{
+  "type": "figure",
+  "number": 9,
+  "title": "High 135개 vs Low 135개, 요청이 출발하는 방식",
+  "body": [
+    {
+      "type": "columns",
+      "divider": true,
+      "columns": [
+        {
+          "title": "High: 0초에 145개 동시 출발",
+          "sub": "2초 시점에 108개가 동시에 받는 중",
+          "body": [
+            {
+              "type": "timeline",
+              "labelWidth": 0,
+              "dense": true,
+              "axis": {
+                "max": 20,
+                "step": 10,
+                "unit": "s"
+              },
+              "rows": [
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 4.78,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 3.3,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 7.6,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 2.62,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 6.61,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 5.14,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 2.5,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 6.36,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 2.32,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 5.73,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 2.6,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 2.78,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 5.65,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 9.11,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 3.06,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 3.92,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 7.4,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 10.15,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 6.96,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 5.41,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 10.4,
+                      "tone": "accent"
+                    }
+                  ]
+                },
+                {
+                  "bars": [
+                    {
+                      "from": 0.3,
+                      "to": 10.6,
+                      "tone": "accent"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "size": "sm",
+              "text": "마지막 JS 도착 10.6s"
+            }
+          ]
+        },
+        {
+          "title": "Low: 같은 출처에 동시 6개까지",
+          "sub": "135개 ÷ 6 ≈ 23번 × 왕복 0.59s",
+          "body": [
+            {
+              "type": "grid",
+              "count": 138,
+              "columns": 23,
+              "tone": "accent"
+            },
+            {
+              "type": "text",
+              "tone": "danger",
+              "strong": true,
+              "text": "마지막 JS 도착 19.9s"
+            },
+            {
+              "type": "text",
+              "size": "sm",
+              "text": "한 칸 = 요청 하나. 앞 칸이 끝나야 다음이 출발"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "왼쪽은 요청 일부만 그렸습니다. 오른쪽 계단은 실측 마지막 도착 시각에 맞춘 모형입니다."
+}

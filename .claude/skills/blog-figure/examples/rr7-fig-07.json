@@ -1,0 +1,30 @@
+{
+  "type": "figure",
+  "number": 7,
+  "title": "사례: 한 커머스 앱 상품 상세 (감속 회선)",
+  "legend": [
+    { "label": "CSS (화면을 그리려면 꼭 있어야 함)", "tone": "info" },
+    { "label": "JS (hydration에 필요)", "tone": "accent" },
+    { "label": "대표 이미지 (LCP)", "tone": "success" }
+  ],
+  "body": [
+    {
+      "type": "timeline",
+      "axis": { "max": 11, "step": 2, "unit": "s" },
+      "labelWidth": 16,
+      "rows": [
+        { "label": "HTML", "bars": [{ "from": 0, "to": 0.6, "tone": "neutral" }] },
+        { "label": "CSS 47개", "bars": [{ "from": 0.6, "to": 3.8, "tone": "info" }] },
+        { "label": "폰트 CSS", "bars": [{ "from": 0.6, "to": 4.2, "tone": "info", "after": "Typekit → @import p.css 사슬" }] },
+        { "label": "JS 130개", "bars": [{ "from": 0.6, "to": 10.6, "tone": "accent", "text": "<link rel=\"modulepreload\"> 130개 · 735KB · 전부 High 우선순위" }] },
+        { "label": "대표 이미지", "bars": [{ "from": 0.6, "to": 5.2, "tone": "success", "text": "18KB 인데 5.2초" }] }
+      ],
+      "markers": [
+        { "at": 4.5, "label": "FCP 4.5s", "tone": "info" },
+        { "at": 5.4, "label": "LCP 5.4s", "tone": "neutral" },
+        { "at": 9.2, "label": "hydration 9.2s", "tone": "violet" }
+      ]
+    }
+  ],
+  "caption": "막대 길이는 요청 시작부터 마지막 도착까지입니다. **FCP는 마지막 CSS가 도착한 직후**에 찍혔고, 이 관계는 메인·PDP·카테고리 어느 페이지에서나, 어느 회선 조건에서나 같았습니다. 18KB짜리 대표 이미지가 5초 넘게 걸린 것도 눈에 띕니다."
+}

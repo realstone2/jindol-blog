@@ -1,0 +1,24 @@
+{
+  "type": "figure",
+  "number": 14,
+  "title": "같은 CSS가 head에 두 번 들어가는 경우",
+  "body": [
+    {
+      "type": "panel",
+      "body": [
+        {
+          "type": "list",
+          "numbered": true,
+          "items": [
+            { "text": "app-shell.css**#**", "note": "공통 Dialog max-width: 320px" },
+            { "text": "app-pdp-shared.css**#**" },
+            { "text": "화면 CSS", "note": "이 화면만 max-width: 367px ✓" },
+            { "text": "사용자가 스크롤 → 리뷰 영역 lazy 청크 로드 → Vite가 \"app-shell.css 있나?\" 확인", "plain": true },
+            { "text": "app-shell.css", "note": "주소에 # 이 없어서 \"다른 파일\"로 판단, head 끝에 추가 → 320px가 다시 이김", "tone": "danger" }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "React Router는 7.9.5부터 화면 이동 때 lazy CSS가 지워지는 버그를 고치려고 일부 CSS 주소 끝에 `#`를 붙입니다. Vite의 preload 헬퍼는 주소 문자열이 완전히 같은지만 비교하므로 같은 파일을 알아보지 못합니다. 관련 이슈 react-router#14754는 열려 있고 고치는 PR #14793은 아직 머지되지 않았습니다."
+}

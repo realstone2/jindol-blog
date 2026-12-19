@@ -1,0 +1,633 @@
+{
+  "type": "figure",
+  "number": 2,
+  "title": "modulepreload가 없을 때, 있을 때, 그리고 목표",
+  "legend": [
+    {
+      "label": "CSS",
+      "tone": "info"
+    },
+    {
+      "label": "JS",
+      "tone": "accent"
+    },
+    {
+      "label": "대기",
+      "tone": "muted"
+    }
+  ],
+  "body": [
+    {
+      "type": "player",
+      "duration": 2.2,
+      "unit": "초",
+      "step": 0.5,
+      "start": 0.25,
+      "playSeconds": 6,
+      "tree": {
+        "title": "모듈 트리: 브라우저가 아는 것",
+        "tiers": [
+          {
+            "label": "HTML",
+            "nodes": [
+              {
+                "id": "html",
+                "label": "HTML 문서",
+                "sub": "서버 응답"
+              }
+            ]
+          },
+          {
+            "label": "1층",
+            "nodes": [
+              {
+                "id": "css",
+                "label": "style.css",
+                "sub": "HTML에 적힘"
+              },
+              {
+                "id": "entry",
+                "label": "entry.js",
+                "sub": "HTML에 적힘"
+              }
+            ]
+          },
+          {
+            "label": "2층",
+            "nodes": [
+              {
+                "id": "rdom",
+                "label": "react-dom.js",
+                "sub": "entry가 import"
+              },
+              {
+                "id": "prod",
+                "label": "product.js",
+                "sub": "entry가 import"
+              }
+            ]
+          },
+          {
+            "label": "3층",
+            "nodes": [
+              {
+                "id": "sch",
+                "label": "scheduler.js",
+                "sub": "react-dom이 import"
+              },
+              {
+                "id": "btn",
+                "label": "button.js",
+                "sub": "product가 import"
+              },
+              {
+                "id": "price",
+                "label": "price.js",
+                "sub": "product가 import"
+              }
+            ]
+          },
+          {
+            "label": "4층",
+            "nodes": [
+              {
+                "id": "fmt",
+                "label": "format.js",
+                "sub": "price가 import"
+              }
+            ]
+          }
+        ]
+      },
+      "timelineTitle": "요청 타임라인",
+      "labelWidth": 30,
+      "scenarios": [
+        {
+          "id": "none",
+          "label": "① modulepreload 없음",
+          "known": {
+            "rdom": 0.5,
+            "prod": 0.5,
+            "sch": 1.0,
+            "btn": 1.0,
+            "price": 1.0,
+            "fmt": 1.5
+          },
+          "rows": [
+            {
+              "id": "css",
+              "label": "style.css",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "info"
+                }
+              ]
+            },
+            {
+              "id": "entry",
+              "label": "entry.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.5,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "rdom",
+              "label": "react-dom.js",
+              "bars": [
+                {
+                  "from": 0.5,
+                  "to": 1.0,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "prod",
+              "label": "product.js",
+              "bars": [
+                {
+                  "from": 0.5,
+                  "to": 1.0,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "sch",
+              "label": "scheduler.js",
+              "bars": [
+                {
+                  "from": 1.0,
+                  "to": 1.5,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "btn",
+              "label": "button.js",
+              "bars": [
+                {
+                  "from": 1.0,
+                  "to": 1.5,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "price",
+              "label": "price.js",
+              "bars": [
+                {
+                  "from": 1.0,
+                  "to": 1.5,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "fmt",
+              "label": "format.js",
+              "bars": [
+                {
+                  "from": 1.5,
+                  "to": 2.0,
+                  "tone": "accent"
+                }
+              ]
+            }
+          ],
+          "markers": [
+            {
+              "at": 0.3,
+              "label": "FCP 0.3초",
+              "tone": "info"
+            },
+            {
+              "at": 2.0,
+              "label": "hydration 2.0초",
+              "tone": "accent"
+            }
+          ],
+          "narration": [
+            {
+              "at": 0,
+              "text": "HTML에는 `entry.js` 하나만 적혀 있습니다. react-dom이나 product가 필요하다는 건 아직 모릅니다."
+            },
+            {
+              "at": 0.5,
+              "text": "`entry.js`를 열어 보고서야 react-dom과 product가 필요하다는 걸 알았습니다. 두 번째 왕복을 시작합니다."
+            },
+            {
+              "at": 1.0,
+              "text": "그 둘을 열어 보니 또 scheduler, button, price가 나옵니다. 세 번째 왕복입니다."
+            },
+            {
+              "at": 1.5,
+              "text": "`price.js` 안에서 `format.js`가 나왔습니다. 네 번째 왕복입니다."
+            },
+            {
+              "at": 2.0,
+              "text": "파일은 7개인데 왕복이 **4번** 쌓였습니다. 화면은 0.3초에 떴지만 hydration은 {danger|2.0초}에야 시작합니다."
+            }
+          ]
+        },
+        {
+          "id": "preload",
+          "label": "② modulepreload 있음",
+          "rows": [
+            {
+              "id": "css",
+              "label": "style.css",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.9,
+                  "tone": "info",
+                  "pattern": "hatch"
+                }
+              ]
+            },
+            {
+              "id": "entry",
+              "label": "entry.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.9,
+                  "tone": "accent",
+                  "pattern": "hatch"
+                }
+              ]
+            },
+            {
+              "id": "rdom",
+              "label": "react-dom.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.9,
+                  "tone": "accent",
+                  "pattern": "hatch"
+                }
+              ]
+            },
+            {
+              "id": "prod",
+              "label": "product.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.92,
+                  "tone": "accent",
+                  "pattern": "hatch"
+                }
+              ]
+            },
+            {
+              "id": "sch",
+              "label": "scheduler.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.92,
+                  "tone": "accent",
+                  "pattern": "hatch"
+                }
+              ]
+            },
+            {
+              "id": "btn",
+              "label": "button.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.93,
+                  "tone": "accent",
+                  "pattern": "hatch"
+                }
+              ]
+            },
+            {
+              "id": "price",
+              "label": "price.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.94,
+                  "tone": "accent",
+                  "pattern": "hatch"
+                }
+              ]
+            },
+            {
+              "id": "fmt",
+              "label": "format.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.95,
+                  "tone": "accent",
+                  "pattern": "hatch"
+                }
+              ]
+            }
+          ],
+          "markers": [
+            {
+              "at": 0.9,
+              "label": "FCP 0.9초",
+              "tone": "info"
+            },
+            {
+              "at": 0.95,
+              "label": "hydration 0.95초",
+              "tone": "accent"
+            }
+          ],
+          "narration": [
+            {
+              "at": 0,
+              "text": "서버가 7개를 전부 HTML에 modulepreload로 적어 두었습니다. 브라우저는 처음부터 다 알고, CSS와 JS를 한꺼번에 High로 요청합니다. 좁은 회선을 8개가 나눠 씁니다(빗금)."
+            },
+            {
+              "at": 0.9,
+              "text": "계단은 사라져 hydration이 0.95초로 당겨졌습니다. 대신 CSS도 JS와 함께 {danger|0.9초}에야 도착해서 화면이 늦게 떴습니다."
+            }
+          ]
+        },
+        {
+          "id": "goal",
+          "label": "③ 목표: CSS 먼저",
+          "rows": [
+            {
+              "id": "css",
+              "label": "style.css",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "info"
+                }
+              ]
+            },
+            {
+              "id": "entry",
+              "label": "entry.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "muted",
+                  "pattern": "wait"
+                },
+                {
+                  "from": 0.3,
+                  "to": 0.9,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "rdom",
+              "label": "react-dom.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "muted",
+                  "pattern": "wait"
+                },
+                {
+                  "from": 0.3,
+                  "to": 0.9,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "prod",
+              "label": "product.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "muted",
+                  "pattern": "wait"
+                },
+                {
+                  "from": 0.3,
+                  "to": 0.92,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "sch",
+              "label": "scheduler.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "muted",
+                  "pattern": "wait"
+                },
+                {
+                  "from": 0.3,
+                  "to": 0.94,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "btn",
+              "label": "button.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "muted",
+                  "pattern": "wait"
+                },
+                {
+                  "from": 0.3,
+                  "to": 0.95,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "price",
+              "label": "price.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "muted",
+                  "pattern": "wait"
+                },
+                {
+                  "from": 0.3,
+                  "to": 0.97,
+                  "tone": "accent"
+                }
+              ]
+            },
+            {
+              "id": "fmt",
+              "label": "format.js",
+              "bars": [
+                {
+                  "from": 0,
+                  "to": 0.3,
+                  "tone": "muted",
+                  "pattern": "wait"
+                },
+                {
+                  "from": 0.3,
+                  "to": 1.0,
+                  "tone": "accent"
+                }
+              ]
+            }
+          ],
+          "markers": [
+            {
+              "at": 0.3,
+              "label": "FCP 0.3초",
+              "tone": "info"
+            },
+            {
+              "at": 1.0,
+              "label": "hydration 1.0초",
+              "tone": "accent"
+            }
+          ],
+          "narration": [
+            {
+              "at": 0,
+              "text": "목록은 그대로라 브라우저는 처음부터 다 압니다. 다만 JS는 Low라서 CSS가 회선을 먼저 씁니다."
+            },
+            {
+              "at": 0.3,
+              "text": "CSS가 0.3초에 도착해 화면이 그려졌습니다. 이제 JS가 회선을 이어받습니다."
+            },
+            {
+              "at": 1.0,
+              "text": "화면은 ①처럼 {success|0.3초}, hydration은 ②와 거의 같은 {success|1.0초}입니다. 이 글이 찾는 지점입니다."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "columns",
+      "divider": true,
+      "columns": [
+        {
+          "title": "FCP: 화면이 처음 그려지는 시각",
+          "body": [
+            {
+              "type": "bars",
+              "max": 2.2,
+              "ticks": [
+                0,
+                1,
+                2
+              ],
+              "unit": "초",
+              "groups": [
+                {
+                  "label": "① 없음",
+                  "values": [
+                    {
+                      "value": 0.3,
+                      "tone": "info",
+                      "text": "0.3초"
+                    }
+                  ]
+                },
+                {
+                  "label": "② 있음",
+                  "values": [
+                    {
+                      "value": 0.9,
+                      "tone": "danger",
+                      "text": "0.9초"
+                    }
+                  ]
+                },
+                {
+                  "label": "③ 목표",
+                  "strong": true,
+                  "values": [
+                    {
+                      "value": 0.3,
+                      "tone": "success",
+                      "text": "0.3초"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "hydration 시작: 버튼이 반응하는 시각",
+          "body": [
+            {
+              "type": "bars",
+              "max": 2.2,
+              "ticks": [
+                0,
+                1,
+                2
+              ],
+              "unit": "초",
+              "groups": [
+                {
+                  "label": "① 없음",
+                  "values": [
+                    {
+                      "value": 2.0,
+                      "tone": "danger",
+                      "text": "2.0초"
+                    }
+                  ]
+                },
+                {
+                  "label": "② 있음",
+                  "values": [
+                    {
+                      "value": 0.95,
+                      "tone": "accent",
+                      "text": "0.95초"
+                    }
+                  ]
+                },
+                {
+                  "label": "③ 목표",
+                  "strong": true,
+                  "values": [
+                    {
+                      "value": 1.0,
+                      "tone": "success",
+                      "text": "1.0초"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "숫자는 설명용 예시입니다(왕복 1번 = 0.5초). 목록을 없애면 hydration이 계단만큼 늦어지고, 목록을 그대로 High로 보내면 CSS가 늦어집니다. 문제는 \"언제 받을지\"가 아니라 \"얼마나 급한 것으로 받을지\"입니다."
+}

@@ -1,0 +1,33 @@
+{
+  "type": "figure",
+  "number": 8,
+  "title": "우선순위만 내렸을 때 (표준 감속 조건)",
+  "legend": [
+    { "label": "빈 화면", "tone": "muted" },
+    { "label": "보이지만 반응 없음", "tone": "lavender" }
+  ],
+  "body": [
+    {
+      "type": "timeline",
+      "axis": { "max": 20, "step": 5, "unit": "s" },
+      "labelWidth": 20,
+      "rows": [
+        {
+          "label": "기본 `<Scripts />`",
+          "bars": [
+            { "from": 0, "to": 4.51, "tone": "muted" },
+            { "from": 4.51, "to": 9.2, "tone": "lavender", "top": "FCP 4.51", "after": "{violet|9.20}" }
+          ]
+        },
+        {
+          "label": "라우트 JS 를 Low",
+          "bars": [
+            { "from": 0, "to": 2.65, "tone": "muted" },
+            { "from": 2.65, "to": 18.5, "tone": "lavender", "top": "FCP 2.65", "after": "{danger|18.50 (+101%)}" }
+          ]
+        }
+      ]
+    }
+  ],
+  "caption": "같은 눈금입니다. 회색이 짧아진 만큼 보라가 길어졌습니다."
+}
