@@ -96,7 +96,7 @@ function isFigureCode(code: Element): boolean {
  * mermaid와 달리 빌드 시점에 React 컴포넌트를 정적 HTML로 그리므로
  * 클라이언트 JS가 필요 없다. 스키마·컴포넌트는 app/figure/ 참고.
  */
-function rehypeFigure() {
+function rehypeFigure({ strict }: { strict?: boolean } = {}) {
   return (tree: Root) => {
     visit(tree, "element", (node: Element, index, parent) => {
       if (node.tagName !== "pre" || !parent || index === undefined) return;
@@ -108,7 +108,7 @@ function rehypeFigure() {
 
       parent.children[index] = {
         type: "raw",
-        value: renderFigureHtml(hastToString(code)),
+        value: renderFigureHtml(hastToString(code), { strict }),
       };
       return SKIP;
     });
@@ -132,16 +132,29 @@ function rehypeExternalLinks() {
   };
 }
 
-const processor = unified()
-  .use(remarkParse)
-  .use(remarkGfm)
-  .use(remarkRehype, { allowDangerousHtml: true })
-  .use(rehypeSlug)
-  .use(rehypeSugarHigh)
-  .use(rehypeMermaid)
-  .use(rehypeFigure)
-  .use(rehypeExternalLinks)
-  .use(rehypeStringify, { allowDangerousHtml: true });
+function createProcessor({ strictFigures }: { strictFigures?: boolean } = {}) {
+  return unified()
+    .use(remarkParse)
+    .use(remarkGfm)
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(rehypeSlug)
+    .use(rehypeSugarHigh)
+    .use(rehypeMermaid)
+    .use(rehypeFigure, { strict: strictFigures })
+    .use(rehypeExternalLinks)
+    .use(rehypeStringify, { allowDangerousHtml: true });
+}
+
+const processor = createProcessor();
+const previewProcessor = createProcessor({ strictFigures: false });
+
+/**
+ * 에디터 미리보기용: 잘못된 그림이 있어도 실패하지 않고 오류 카드로 보여 준다.
+ * 블로그 렌더와 같은 파이프라인이라 미리보기가 실제 글과 같다.
+ */
+export async function renderMarkdownPreview(content: string): Promise<string> {
+  return String(await previewProcessor.process(content));
+}
 
 /** 콘텐츠는 빌드에 고정되므로 렌더 결과를 메모이즈 (요청마다 재파싱 방지) */
 const htmlCache = new Map<string, string>();

@@ -11,16 +11,22 @@
     "commit-notion": "tsx scripts/git-commit.ts",
     "sync-and-commit": "pnpm sync-notion && pnpm commit-notion",
     "sync-one": "tsx scripts/sync-one.ts",
-    "figure": "tsx scripts/figure.ts"
+    "figure": "tsx scripts/figure.ts",
+    "editor:dev": "vite --config editor/vite.config.ts",
+    "editor:build": "vite build --config editor/vite.config.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1079.0",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
     "@giscus/react": "^3.1.0",
     "@google/generative-ai": "^0.24.1",
     "@notionhq/client": "^2.2.15",
     "@react-router/node": "^7.18.1",
     "@react-router/serve": "^7.18.1",
     "@resvg/resvg-js": "^2.6.2",
+    "@uiw/react-codemirror": "^4.25.14",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",
     "dotenv": "^17.4.2",

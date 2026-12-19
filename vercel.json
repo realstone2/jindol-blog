@@ -2,5 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "buildCommand": "pnpm build",
-  "outputDirectory": "build/client"
+  "outputDirectory": "build/client",
+  "git": {
+    "deploymentEnabled": {
+      "editor-jobs": false
+    }
+  },
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':(exclude)content/drafts' ':(exclude)editor' ':(exclude).github' ':(exclude)scripts/editor-figure-job.ts'"
 }

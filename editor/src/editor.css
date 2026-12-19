@@ -1,0 +1,25 @@
+@import "../../app/app.css";
+@source "../../app";
+@source "./";
+
+html, body, #root { height: 100%; }
+body { background: var(--color-page); color: var(--color-body); font-family: var(--font-sans); }
+
+/* 코드 에디터 */
+.ed-code .cm-editor { height: 100%; font-size: 14.5px; background: transparent; }
+.ed-code .cm-editor.cm-focused { outline: none; }
+.ed-code .cm-scroller { font-family: var(--font-mono); line-height: 1.7; padding: 8px 0 120px; }
+.ed-code .cm-content { padding: 0 20px; }
+.ed-code .cm-gutters { background: transparent; border: 0; color: var(--color-faint-3); }
+.ed-code .cm-activeLine, .ed-code .cm-activeLineGutter { background: color-mix(in srgb, var(--color-highlight) 14%, transparent); }
+
+/* 미리보기 속 그림: 눌러서 고치기 */
+.ed-preview .fig { cursor: pointer; transition: box-shadow 0.15s; position: relative; }
+.ed-preview .fig:hover { box-shadow: 0 0 0 2px var(--color-highlight); }
+.ed-preview .fig:hover::after {
+  content: "✨ 눌러서 LLM으로 고치기";
+  position: absolute; top: -12px; right: 16px;
+  background: var(--color-ink); color: var(--color-cream);
+  font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+}
+.ed-preview .fig-player button, .ed-preview .fig-player input { cursor: pointer; }
