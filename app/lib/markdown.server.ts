@@ -8,6 +8,8 @@ import { SKIP, visit } from "unist-util-visit";
 import { toString as hastToString } from "hast-util-to-string";
 import { highlight } from "sugar-high";
 import type { Element, Root } from "hast";
+import { looksLikeFigure } from "~/figure/schema";
+import { renderFigureHtml } from "~/figure/render.server";
 
 /** code 요소의 언어 (```mermaid → "mermaid") */
 function codeLanguage(code: Element): string {
@@ -32,6 +34,8 @@ function rehypeSugarHigh() {
       if (!code) return;
       // mermaid는 클라이언트에서 다이어그램으로 그리므로 하이라이팅 대상이 아니다
       if (codeLanguage(code) === "mermaid") return;
+      // 피규어 JSON은 rehypeFigure가 컴포넌트로 바꾼다
+      if (isFigureCode(code)) return;
       code.children = [{ type: "raw", value: highlight(hastToString(code)) }];
     });
   };
@@ -81,6 +85,36 @@ function rehypeMermaid() {
   };
 }
 
+function isFigureCode(code: Element): boolean {
+  const lang = codeLanguage(code);
+  return (lang === "json" || lang === "figure") && looksLikeFigure(hastToString(code));
+}
+
+/**
+ * ```json 코드블록 중 최상위가 { "type": "figure" } 인 것을 SDUI 피규어로 변환
+ *
+ * mermaid와 달리 빌드 시점에 React 컴포넌트를 정적 HTML로 그리므로
+ * 클라이언트 JS가 필요 없다. 스키마·컴포넌트는 app/figure/ 참고.
+ */
+function rehypeFigure() {
+  return (tree: Root) => {
+    visit(tree, "element", (node: Element, index, parent) => {
+      if (node.tagName !== "pre" || !parent || index === undefined) return;
+      const code = node.children.find(
+        (child): child is Element =>
+          child.type === "element" && child.tagName === "code",
+      );
+      if (!code || !isFigureCode(code)) return;
+
+      parent.children[index] = {
+        type: "raw",
+        value: renderFigureHtml(hastToString(code)),
+      };
+      return SKIP;
+    });
+  };
+}
+
 /** 외부 링크는 새 탭으로 */
 function rehypeExternalLinks() {
   return (tree: Root) => {
@@ -105,6 +139,7 @@ const processor = unified()
   .use(rehypeSlug)
   .use(rehypeSugarHigh)
   .use(rehypeMermaid)
+  .use(rehypeFigure)
   .use(rehypeExternalLinks)
   .use(rehypeStringify, { allowDangerousHtml: true });
 

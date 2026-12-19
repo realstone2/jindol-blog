@@ -6,3 +6,6 @@
 /.react-router/
 /build/
 .env
+
+# 피규어 초안 (스킬 작업용)
+.claude/skills/blog-figure/drafts/

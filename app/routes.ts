@@ -12,4 +12,8 @@ export default [
   route("sitemap.xml", "routes/sitemap.tsx"),
   route("robots.txt", "routes/robots.tsx"),
   route("og/:file", "routes/og.tsx"),
+  // 피규어 갤러리 — 개발 서버에서만 (프로덕션 SSG 대상 아님)
+  ...(process.env.NODE_ENV === "production"
+    ? []
+    : [route("lab/figures", "routes/lab.figures.tsx")]),
 ] satisfies RouteConfig;

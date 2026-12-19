@@ -9,6 +9,12 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { createHash } from "crypto";
 import { join } from "path";
 import { readFile, writeFile } from "fs/promises";
+import {
+  extractFigures,
+  figureStringsPrompt,
+  restoreFigures,
+  translateFigures,
+} from "./figure-translate";
 
 /**
  * Gemini 클라이언트 (지연 초기화)
@@ -114,6 +120,7 @@ CRITICAL REQUIREMENTS:
    - File paths and file names
    - Package names and technical identifiers
    - HTML/JSX tags
+   - HTML comments like <!--FIGURE:0--> (keep them exactly, on their own line)
 3. Translate frontmatter fields:
    - title: Translate to natural English
    - summary: Translate to natural English
@@ -160,9 +167,27 @@ export async function translateToEnglish(
     try {
       console.log(`  🔄 번역 시도 ${attempt}/${retries}...`);
 
-      const prompt = createTranslationPrompt(content);
+      // 피규어 JSON은 자리표시로 빼고 본문만 번역한 뒤, 텍스트 필드만 따로 번역해 되돌린다
+      const { body, figures } = extractFigures(content);
+      const prompt = createTranslationPrompt(body);
       const result = await model.generateContent(prompt);
-      const translated = result.response.text();
+      const translatedFigures = await translateFigures(figures, async (strings) => {
+        try {
+          const response = await model.generateContent(figureStringsPrompt(strings));
+          const raw = response.response.text().replace(/^```(?:json)?\s*|```\s*$/g, "");
+          const parsed: unknown = JSON.parse(raw);
+          return Array.isArray(parsed) && parsed.every((item) => typeof item === "string")
+            ? parsed
+            : null;
+        } catch {
+          return null;
+        }
+      });
+      const translated = restoreFigures(result.response.text(), translatedFigures);
+
+      if (figures.length > 0 && /<!--FIGURE:\d+-->/.test(translated)) {
+        throw new Error("번역 결과에 피규어 자리표시가 남아 있습니다.");
+      }
 
       // 기본 검증: Markdown frontmatter 존재 여부 확인
       if (!translated.includes("---")) {

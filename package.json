@@ -10,7 +10,8 @@
     "sync-notion": "tsx scripts/sync-notion.ts",
     "commit-notion": "tsx scripts/git-commit.ts",
     "sync-and-commit": "pnpm sync-notion && pnpm commit-notion",
-    "sync-one": "tsx scripts/sync-one.ts"
+    "sync-one": "tsx scripts/sync-one.ts",
+    "figure": "tsx scripts/figure.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1079.0",
@@ -40,7 +41,8 @@
     "sharp": "^0.35.3",
     "sugar-high": "^1.2.1",
     "unified": "^11.0.5",
-    "unist-util-visit": "^5.1.0"
+    "unist-util-visit": "^5.1.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@react-router/dev": "^7.18.1",
