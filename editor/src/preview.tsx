@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { renderMarkdownPreview } from "~/lib/markdown.server";
 import { MermaidDiagrams } from "~/components/mermaid-diagrams";
 import { FigurePlayers } from "~/components/figure-players";
@@ -18,6 +18,9 @@ export function Preview({
   onFigureClick: (index: number) => void;
 }) {
   const [html, setHtml] = useState("");
+  // 매 렌더마다 새 객체를 넘기면 React가 innerHTML을 다시 써서,
+  // 그려 둔 다이어그램·재생기가 원래 HTML로 덮인다. html이 바뀔 때만 새로 만든다.
+  const content = useMemo(() => ({ __html: html }), [html]);
 
   useEffect(() => {
     let cancelled = false;
@@ -52,7 +55,7 @@ export function Preview({
           const all = Array.from(event.currentTarget.querySelectorAll(".fig"));
           onFigureClick(all.indexOf(figure));
         }}
-        dangerouslySetInnerHTML={{ __html: html }}
+        dangerouslySetInnerHTML={content}
       />
       <MermaidDiagrams deps={html} />
       <FigurePlayers deps={html} />
