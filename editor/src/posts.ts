@@ -15,6 +15,8 @@ export type PostMeta = {
   subtitle: string;
   publishedAt: string;
   summary: string;
+  /** 목록 대표 이미지 (선택). 비우면 본문 첫 이미지 */
+  image: string;
   tags: string[];
 };
 
@@ -56,6 +58,7 @@ export function parsePost(slug: string, status: PostStatus, text: string): Post 
     subtitle: unquote(raw.subtitle),
     publishedAt: unquote(raw.publishedAt),
     summary: unquote(raw.summary),
+    image: unquote(raw.image),
     tags,
     // 본문은 frontmatter 뒤 빈 줄까지 그대로 둔다 (저장해도 diff가 생기지 않게)
     body: match ? text.slice(match[0].length) : text,
@@ -70,6 +73,7 @@ export function serializePost(post: Post): string {
     ...(post.subtitle ? [`subtitle: ${JSON.stringify(post.subtitle)}`] : []),
     `publishedAt: ${JSON.stringify(post.publishedAt)}`,
     `summary: ${JSON.stringify(post.summary)}`,
+    ...(post.image ? [`image: ${JSON.stringify(post.image)}`] : []),
     `language: "ko"`,
     `tags: [${post.tags.map((tag) => JSON.stringify(tag)).join(", ")}]`,
     "---",
@@ -128,6 +132,7 @@ export function newPost(): Post {
     subtitle: "",
     publishedAt: date,
     summary: "",
+    image: "",
     tags: [],
     body: "\n",
   };
