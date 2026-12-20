@@ -246,23 +246,23 @@ sequenceDiagram
           "narration": [
             {
               "at": 0,
-              "text": "HTML에는 `entry.js` 하나만 적혀 있습니다. react-dom이나 product가 필요하다는 건 아직 모릅니다."
+              "text": "HTML에는 `entry.js` 하나만 적혀 있습니다."
             },
             {
               "at": 0.5,
-              "text": "`entry.js`를 열어 보고서야 react-dom과 product가 필요하다는 걸 알았습니다. 두 번째 왕복을 시작합니다."
+              "text": "`entry.js`를 열어 봐야 다음 파일이 보입니다."
             },
             {
               "at": 1.0,
-              "text": "그 둘을 열어 보니 또 scheduler, button, price가 나옵니다. 세 번째 왕복입니다."
+              "text": "또 열어 보고, 또 받습니다."
             },
             {
               "at": 1.5,
-              "text": "`price.js` 안에서 `format.js`가 나왔습니다. 네 번째 왕복입니다."
+              "text": "네 번째 왕복입니다."
             },
             {
               "at": 2.0,
-              "text": "파일은 7개인데 왕복이 **4번** 쌓였습니다. 화면은 0.3초에 떴지만 hydration은 {danger|2.0초}에야 시작합니다."
+              "text": "화면은 0.3초, hydration은 {danger|2.0초}."
             }
           ]
         },
@@ -382,11 +382,11 @@ sequenceDiagram
           "narration": [
             {
               "at": 0,
-              "text": "서버가 7개를 전부 HTML에 modulepreload로 적어 두었습니다. 브라우저는 처음부터 다 알고, CSS와 JS를 한꺼번에 High로 요청합니다. 좁은 회선을 8개가 나눠 씁니다(빗금)."
+              "text": "7개를 처음부터 전부 High로 요청합니다. CSS와 JS가 회선을 나눠 씁니다(빗금)."
             },
             {
               "at": 0.9,
-              "text": "계단은 사라져 hydration이 0.95초로 당겨졌습니다. 대신 CSS도 JS와 함께 {danger|0.9초}에야 도착해서 화면이 늦게 떴습니다."
+              "text": "hydration은 0.95초로 당겨졌지만, 화면이 {danger|0.9초}로 늦어졌습니다."
             }
           ]
         },
@@ -540,124 +540,22 @@ sequenceDiagram
           "narration": [
             {
               "at": 0,
-              "text": "목록은 그대로라 브라우저는 처음부터 다 압니다. 다만 JS는 Low라서 CSS가 회선을 먼저 씁니다."
+              "text": "JS를 Low로 내려 CSS가 먼저 받습니다."
             },
             {
               "at": 0.3,
-              "text": "CSS가 0.3초에 도착해 화면이 그려졌습니다. 이제 JS가 회선을 이어받습니다."
+              "text": "화면이 그려지고, JS가 이어받습니다."
             },
             {
               "at": 1.0,
-              "text": "화면은 ①처럼 {success|0.3초}, hydration은 ②와 거의 같은 {success|1.0초}입니다. 이 글이 찾는 지점입니다."
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "type": "columns",
-      "divider": true,
-      "columns": [
-        {
-          "title": "FCP: 화면이 처음 그려지는 시각",
-          "body": [
-            {
-              "type": "bars",
-              "max": 2.2,
-              "ticks": [
-                0,
-                1,
-                2
-              ],
-              "unit": "초",
-              "groups": [
-                {
-                  "label": "① 없음",
-                  "values": [
-                    {
-                      "value": 0.3,
-                      "tone": "info",
-                      "text": "0.3초"
-                    }
-                  ]
-                },
-                {
-                  "label": "② 있음",
-                  "values": [
-                    {
-                      "value": 0.9,
-                      "tone": "danger",
-                      "text": "0.9초"
-                    }
-                  ]
-                },
-                {
-                  "label": "③ 목표",
-                  "strong": true,
-                  "values": [
-                    {
-                      "value": 0.3,
-                      "tone": "success",
-                      "text": "0.3초"
-                    }
-                  ]
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "title": "hydration 시작: 버튼이 반응하는 시각",
-          "body": [
-            {
-              "type": "bars",
-              "max": 2.2,
-              "ticks": [
-                0,
-                1,
-                2
-              ],
-              "unit": "초",
-              "groups": [
-                {
-                  "label": "① 없음",
-                  "values": [
-                    {
-                      "value": 2.0,
-                      "tone": "danger",
-                      "text": "2.0초"
-                    }
-                  ]
-                },
-                {
-                  "label": "② 있음",
-                  "values": [
-                    {
-                      "value": 0.95,
-                      "tone": "accent",
-                      "text": "0.95초"
-                    }
-                  ]
-                },
-                {
-                  "label": "③ 목표",
-                  "strong": true,
-                  "values": [
-                    {
-                      "value": 1.0,
-                      "tone": "success",
-                      "text": "1.0초"
-                    }
-                  ]
-                }
-              ]
+              "text": "화면 {success|0.3초}, hydration {success|1.0초}."
             }
           ]
         }
       ]
     }
   ],
-  "caption": "숫자는 설명용 예시입니다(왕복 1번 = 0.5초). 목록을 없애면 hydration이 계단만큼 늦어지고, 목록을 그대로 High로 보내면 CSS가 늦어집니다. 문제는 \"언제 받을지\"가 아니라 \"얼마나 급한 것으로 받을지\"입니다."
+  "caption": "숫자는 설명용 예시입니다(왕복 1번 = 0.5초)."
 }
 ```
 
@@ -686,58 +584,46 @@ flowchart LR
 
 ## 3. 브라우저 안에서 일어나는 일: 네 개의 층
 
-브라우저가 리소스 하나를 받기까지는 여러 층의 결정이 겹칩니다. 이 층들을 섞어서 생각하면 엉뚱한 곳을 고치게 됩니다.
+요청 하나는 네 단계를 거쳐 회선에 오릅니다. 어느 단계 문제인지 섞으면 엉뚱한 곳을 고치게 됩니다.
 
 ```json
 {
   "type": "figure",
   "number": 3,
-  "title": "리소스 하나가 회선에 올라가기까지 (Chrome 기준)",
+  "title": "요청 하나가 회선에 오르기까지 (Chrome)",
   "body": [
     {
-      "type": "layers",
+      "type": "steps",
       "items": [
         {
-          "eyebrow": "층 1 · 발견",
-          "title": "무엇을 받을지 알게 되는 시점",
-          "tone": "danger",
-          "desc": "HTML 파서와 프리로드 스캐너가 태그를 읽고 요청 목록에 올립니다. `modulepreload`, `preload`, `<script>`, `<img>`가 여기서 발견됩니다.",
-          "side": ["`<link rel=\"modulepreload\">`", "{danger|<Scripts /> 가 수십~백수십 개를 올림}"]
+          "eyebrow": "1 · 발견",
+          "title": "무엇을 받을까",
+          "desc": "스캐너가 HTML에서 찾음\nmodulepreload 수십~백수십 개"
         },
         {
-          "eyebrow": "층 2 · 우선순위",
+          "eyebrow": "2 · 우선순위",
           "title": "얼마나 급한가",
-          "tone": "danger",
-          "desc": "요청마다 Highest·High·Medium·Low·Lowest 중 하나가 붙습니다. head의 CSS는 Highest, modulepreload는 High, async 스크립트는 Low, 이미지는 Low로 시작해 화면 안이면 올라갑니다.",
-          "side": ["`fetchpriority=\"low|high\"`", "{danger|modulepreload = High}"]
+          "desc": "CSS Highest\n{danger|modulepreload High}",
+          "tone": "danger"
         },
         {
-          "eyebrow": "층 3 · 스케줄링",
-          "title": "지금 내보낼지, 잡아둘지",
-          "desc": "Chrome의 ResourceScheduler가 Low 이하 요청(지연 가능 요청)을 붙잡아 둡니다. head를 처리하는 동안 묶어 두고, 느린 망으로 판단되면 동시에 나가는 수를 제한합니다.",
-          "side": ["개발자가 직접 못 바꿈", "{violet|Low 로 내리면 여기서 걸림}"]
+          "eyebrow": "3 · 대기",
+          "title": "지금 보낼까",
+          "desc": "Low 이하는 Chrome이 붙잡음\n{violet|Low로 내리면 여기서 걸림}"
         },
         {
-          "eyebrow": "층 4 · 전송",
-          "title": "회선을 어떻게 나눠 쓰나",
-          "desc": "HTTP/2는 연결 하나에 스트림 여러 개를 섞어 보내고, 우선순위 정보로 순서를 조정합니다. 하지만 이미지 CDN처럼 **다른 도메인**은 다른 연결이라 서로의 우선순위를 모릅니다.",
-          "side": ["HTTP/2 스트림 우선순위"]
+          "eyebrow": "4 · 전송",
+          "title": "회선 나눠 쓰기",
+          "desc": "HTTP/2는 한 연결에 섞어 보냄"
         }
       ]
     }
   ],
-  "caption": "FCP 문제는 층 2(우선순위)에서 생기고, 고치려고 층 2를 건드리면 층 3(스케줄러)이 반응합니다."
+  "caption": "FCP 문제는 2에서 생기고, 2를 고치면 3이 반응합니다."
 }
 ```
 
-| 층 | 결정하는 것 | 조절 수단 | modulepreload와의 관계 |
-| --- | --- | --- | --- |
-| 1 · 발견 | 무엇을 받을지 알게 되는 시점 | `<link rel="modulepreload">` | `<Scripts />`가 목록을 올림 |
-| 2 · 우선순위 | 얼마나 급한가 (Highest\~Lowest) | `fetchpriority` | modulepreload = High |
-| 3 · 스케줄링 | 지금 내보낼지, 잡아둘지 | 개발자가 직접 못 바꿈 | Low로 내리면 여기서 걸림 |
-| 4 · 전송 | 회선을 어떻게 나눠 쓰나 | HTTP/2 스트림 우선순위 | 도메인이 다르면 연결도 다름 |
-
-head의 CSS는 Highest, modulepreload는 High, `<script async>`는 Low, 이미지는 Low로 시작해 화면 안이면 올라갑니다. FCP 문제는 층 2에서 생기고, 고치려고 층 2를 건드리면 층 3이 반응합니다. 이 글의 나머지는 이 두 층 이야기입니다.
+이 글의 나머지는 2(우선순위)와 3(대기) 이야기입니다.
 
 ## 4. HTTP/1.1과 HTTP/2: 줄을 서는 곳이 다르다
 
