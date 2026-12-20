@@ -78,9 +78,35 @@ React Router v7(Remix) SSR 앱의 첫 화면 성능 문제와 해결 방향을 �
 
 ## 2. modulepreload는 어떻게 동작하나
 
-### 목록이 없으면 생기는 계단
+### modulepreload가 하는 일
 
-브라우저에서 ES 모듈을 그냥 실행하면, 파일을 받아서 파싱해야 그 파일이 import하는 다음 파일을 알 수 있습니다. 의존성 깊이만큼 왕복이 쌓이는 계단(워터폴)이 생깁니다. `modulepreload`는 "이 모듈들이 곧 필요하다"를 HTML에 미리 적어 이 계단을 한 층으로 눌러 줍니다. 아래 그림에서 ①과 ②를 차례로 재생해 보세요.
+[MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/modulepreload)은 modulepreload를 "모듈 스크립트를 미리 가져와 파싱·컴파일하고, 나중에 실행할 수 있도록 문서의 모듈 맵에 저장하는 선언적인 방법"이라고 설명합니다. 단계로 나누면 이렇습니다.
+
+1. **가져오기**: Chrome은 **High** 우선순위로 요청합니다. 요청 모드는 항상 `cors`입니다.
+2. **파싱·컴파일**: 실행하려 할 때까지 기다리지 않고, 받자마자 합니다.
+3. **모듈 맵에 저장**: 여기까지만 하고 실행은 하지 않습니다.
+4. **나중에 꺼내 쓰기**: `<script type="module">`이나 `import`가 같은 URL을 찾으면 모듈 맵에 있는 것을 씁니다. 네트워크 왕복이 없습니다.
+
+```mermaid
+sequenceDiagram
+  participant H as HTML
+  participant B as 브라우저
+  participant S as 서버
+  participant M as 모듈 맵
+  H->>B: link rel=modulepreload href=route.js
+  B->>S: GET route.js (mode cors, 우선순위 High)
+  S-->>B: route.js
+  B->>B: 파싱 · 컴파일
+  B->>M: route.js 저장 (실행하지 않음)
+  H->>B: script type=module src=entry.js
+  B->>M: entry.js가 import하는 route.js 조회
+  M-->>B: 이미 있음, 네트워크 왕복 없음
+  B->>B: 링크 · 실행 → hydration
+```
+
+### 없으면 생기는 계단
+
+브라우저에서 ES 모듈을 그냥 실행하면, 파일을 받아서 파싱해야 그 파일이 import하는 다음 파일을 알 수 있습니다. 의존성 깊이만큼 왕복이 쌓이는 계단(워터폴)이 생깁니다. modulepreload가 있으면 HTML을 받자마자 목록 전체를 한꺼번에 요청하니, 계단이 한 층으로 눌립니다. 아래 그림에서 ①(없을 때)과 ②(있을 때)를 차례로 재생해 보세요.
 
 ```json
 {
@@ -718,37 +744,11 @@ React Router v7(Remix) SSR 앱의 첫 화면 성능 문제와 해결 방향을 �
 }
 ```
 
-### modulepreload가 하는 일
-
-[MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/modulepreload)은 modulepreload를 "모듈 스크립트를 미리 가져와 파싱·컴파일하고, 나중에 실행할 수 있도록 문서의 모듈 맵에 저장하는 선언적인 방법"이라고 설명합니다. 단계로 나누면 이렇습니다.
-
-1. **가져오기**: Chrome은 **High** 우선순위로 요청합니다. 요청 모드는 항상 `cors`입니다.
-2. **파싱·컴파일**: 실행하려 할 때까지 기다리지 않고, 받자마자 합니다.
-3. **모듈 맵에 저장**: 여기까지만 하고 실행은 하지 않습니다.
-4. **나중에 꺼내 쓰기**: `<script type="module">`이나 `import`가 같은 URL을 찾으면 모듈 맵에 있는 것을 씁니다. 네트워크 왕복이 없습니다.
-
-```mermaid
-sequenceDiagram
-  participant H as HTML
-  participant B as 브라우저
-  participant S as 서버
-  participant M as 모듈 맵
-  H->>B: link rel=modulepreload href=route.js
-  B->>S: GET route.js (mode cors, 우선순위 High)
-  S-->>B: route.js
-  B->>B: 파싱 · 컴파일
-  B->>M: route.js 저장 (실행하지 않음)
-  H->>B: script type=module src=entry.js
-  B->>M: entry.js가 import하는 route.js 조회
-  M-->>B: 이미 있음, 네트워크 왕복 없음
-  B->>B: 링크 · 실행 → hydration
-```
-
 브라우저가 import를 따라가며 하위 모듈까지 받아 준다는 보장은 없습니다([HTML 명세](https://html.spec.whatwg.org/multipage/links.html#link-type-modulepreload)상 선택 사항). 그래서 필요한 모듈을 하나하나 적어야 하고, React Router는 `<Scripts />`로 매칭된 라우트의 정적 import 전체를 modulepreload로 펼쳐 적습니다. 목록이 수십\~백수십 개까지 길어지는 이유입니다.
 
-### 화면을 그리는 길과 파일을 받는 길
+### 그런데 High로 받으면: 첫 화면에 필요 없는 JS가 회선을 나눠 쓴다
 
-첫 화면([Understanding the critical path](https://web.dev/learn/performance/understanding-the-critical-path))을 그리는 데 필요한 건 HTML과 CSS뿐입니다. head의 CSS는 **렌더 차단**이라 도착할 때까지 화면을 그리지 않고, `type="module"` 스크립트는 기본이 **defer**라 HTML 파싱이 끝난 뒤 실행되어 hydration으로 이어집니다.
+modulepreload로 받는 JS는 **첫 화면에는 필요 없는** 파일입니다. [크리티컬 렌더링 경로](https://web.dev/learn/performance/understanding-the-critical-path)를 보면, 첫 화면(FCP)을 그리는 데 필요한 건 HTML과 CSS뿐입니다. head의 CSS는 **렌더 차단**이라 도착할 때까지 화면을 그리지 않고, `type="module"` 스크립트는 기본이 **defer**라 HTML 파싱이 끝난 뒤 실행되어 hydration으로 이어집니다.
 
 ```mermaid
 flowchart LR
@@ -763,9 +763,9 @@ flowchart LR
   JS -. "파싱이 끝난 뒤 실행" .-> H["hydration"]
 ```
 
-그리기에서는 길이 갈리지만 네트워크에서는 그렇지 않습니다. HTML을 미리 훑어 `<link>`를 찾아 바로 요청하는 **프리로드 스캐너**([web.dev](https://web.dev/articles/preload-scanner))는 head의 스타일시트와 modulepreload 목록을 거의 같은 순간에 발견합니다. 그래서 CSS와 JS가 같은 회선을 나눠 쓰며 출발합니다.
+그런데 네트워크에서는 길이 갈리지 않습니다. HTML을 미리 훑어 `<link>`를 찾아 바로 요청하는 **프리로드 스캐너**([web.dev](https://web.dev/articles/preload-scanner))는 head의 스타일시트와 modulepreload 목록을 거의 같은 순간에 발견합니다. 그리고 modulepreload는 **High**로 요청되니, 첫 화면에 필요 없는 JS 수십\~백수십 개가 렌더 차단 CSS와 같은 급으로 회선을 나눠 씁니다. 회선이 넓으면 티가 나지 않지만, 좁으면 CSS 도착이 늦어지고 그만큼 첫 화면이 늦어집니다.
 
-이 목록 자체는 옳은 선택입니다. 없애면 그림 2의 ①처럼 hydration이 계단만큼 늦어집니다. 문제는 "언제 받을지"가 아니라 "**얼마나 급한 것으로 받을지**"이고, 회선이 좁을 때 이게 어떻게 FCP를 늦추는지는 5장에서 봅니다.
+그래서 목록을 없애는 건 답이 아닙니다(그림 2의 ①). 문제는 "언제 받을지"가 아니라 "**얼마나 급한 것으로 받을지**"이고, 회선이 좁을 때 이게 FCP를 얼마나 늦추는지는 5장에서 봅니다.
 
 ## 3. 브라우저 안에서 일어나는 일: 네 개의 층
 
