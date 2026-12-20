@@ -298,7 +298,7 @@ sequenceDiagram
 {
   "type": "figure",
   "number": 3,
-  "title": "modulepreload가 없을 때, 있을 때, 그리고 목표",
+  "title": "modulepreload가 없을 때와 있을 때",
   "legend": [
     {
       "label": "CSS",
@@ -307,10 +307,6 @@ sequenceDiagram
     {
       "label": "JS",
       "tone": "accent"
-    },
-    {
-      "label": "대기",
-      "tone": "muted"
     }
   ],
   "body": [
@@ -573,168 +569,6 @@ sequenceDiagram
             {
               "at": 0.9,
               "text": "hydration은 0.95초로 당겨졌지만, 화면이 {danger|0.9초}로 늦어졌습니다."
-            }
-          ]
-        },
-        {
-          "id": "goal",
-          "label": "③ 목표: CSS 먼저",
-          "rows": [
-            {
-              "id": "css",
-              "label": "style.css",
-              "bars": [
-                {
-                  "from": 0,
-                  "to": 0.3,
-                  "tone": "info"
-                }
-              ]
-            },
-            {
-              "id": "entry",
-              "label": "entry.js",
-              "bars": [
-                {
-                  "from": 0,
-                  "to": 0.3,
-                  "tone": "muted",
-                  "pattern": "wait"
-                },
-                {
-                  "from": 0.3,
-                  "to": 0.9,
-                  "tone": "accent"
-                }
-              ]
-            },
-            {
-              "id": "rdom",
-              "label": "react-dom.js",
-              "bars": [
-                {
-                  "from": 0,
-                  "to": 0.3,
-                  "tone": "muted",
-                  "pattern": "wait"
-                },
-                {
-                  "from": 0.3,
-                  "to": 0.9,
-                  "tone": "accent"
-                }
-              ]
-            },
-            {
-              "id": "prod",
-              "label": "product.js",
-              "bars": [
-                {
-                  "from": 0,
-                  "to": 0.3,
-                  "tone": "muted",
-                  "pattern": "wait"
-                },
-                {
-                  "from": 0.3,
-                  "to": 0.92,
-                  "tone": "accent"
-                }
-              ]
-            },
-            {
-              "id": "sch",
-              "label": "scheduler.js",
-              "bars": [
-                {
-                  "from": 0,
-                  "to": 0.3,
-                  "tone": "muted",
-                  "pattern": "wait"
-                },
-                {
-                  "from": 0.3,
-                  "to": 0.94,
-                  "tone": "accent"
-                }
-              ]
-            },
-            {
-              "id": "btn",
-              "label": "button.js",
-              "bars": [
-                {
-                  "from": 0,
-                  "to": 0.3,
-                  "tone": "muted",
-                  "pattern": "wait"
-                },
-                {
-                  "from": 0.3,
-                  "to": 0.95,
-                  "tone": "accent"
-                }
-              ]
-            },
-            {
-              "id": "price",
-              "label": "price.js",
-              "bars": [
-                {
-                  "from": 0,
-                  "to": 0.3,
-                  "tone": "muted",
-                  "pattern": "wait"
-                },
-                {
-                  "from": 0.3,
-                  "to": 0.97,
-                  "tone": "accent"
-                }
-              ]
-            },
-            {
-              "id": "fmt",
-              "label": "format.js",
-              "bars": [
-                {
-                  "from": 0,
-                  "to": 0.3,
-                  "tone": "muted",
-                  "pattern": "wait"
-                },
-                {
-                  "from": 0.3,
-                  "to": 1.0,
-                  "tone": "accent"
-                }
-              ]
-            }
-          ],
-          "markers": [
-            {
-              "at": 0.3,
-              "label": "FCP 0.3초",
-              "tone": "info"
-            },
-            {
-              "at": 1.0,
-              "label": "hydration 1.0초",
-              "tone": "accent"
-            }
-          ],
-          "narration": [
-            {
-              "at": 0,
-              "text": "JS를 Low로 내려 CSS가 먼저 받습니다."
-            },
-            {
-              "at": 0.3,
-              "text": "화면이 그려지고, JS가 이어받습니다."
-            },
-            {
-              "at": 1.0,
-              "text": "화면 {success|0.3초}, hydration {success|1.0초}."
             }
           ]
         }
