@@ -7,12 +7,11 @@ tags: ["Web Performance", "React Router"]
 ---
 
 <aside>
-📝 <b>초안 v0.2</b> · React Router v7(Remix 계열) SSR 앱의 첫 화면 성능 문제와 해결 방향을 정리한 글입니다. 수치 예시는 한 커머스 앱의 실험 결과입니다.
+React Router v7(Remix) SSR 앱의 첫 화면 성능 문제와 해결 방향을 정리한 글입니다.
 </aside>
 
 회사에서 우리팀은 미국 대상으로 서비스를 운영하고 있고, react router v7을 이용해서 SSR를 사용한 웹을 서빙하고 있다.<br />미국에 출장가서 웹을 사용해봤을 때, esim의 좋지 않은 네트워크로 우리 웹을 접속해봤더니 pdp가 뜨는데 10초가까이 흰화면만 보이는 문제가 있었다.<br />일단 좋은 네트워크 상태에서는 발생하지 않는 문제라 후순위로 두고 개선하지 않았지만, 최근에 웹 성능 개선을 하기 위해서 우리 웹의 web vital을 측정하고 개선해보려는 시도를 진행을 하면서 알게된 react router v7의 문제를 발견해서 작성해보았다.
 
-그 원인은 프레임워크가 첫 HTML에 싣는 `<link rel="modulepreload">` 목록과 브라우저의 요청 우선순위에 있다는 것, 다른 프레임워크들은 이 문제를 어떤 방향으로 풀었는지, 그리고 React Router v7에서 그 방향을 그대로 따라 할 때 생기는 함정과 피하는 순서를 다룹니다.
 
 ## 1. React Router v7이 첫 HTML에 싣는 것
 
@@ -106,15 +105,11 @@ flowchart LR
 
 즉 FCP로 가는 길에는 HTML과 CSS만 있고, 모듈 JS는 그 길 밖(hydration 쪽)에 있습니다. 문제는 *화면 그리기*에서는 길이 갈려도 *네트워크*에서는 같은 회선을 나눠 쓴다는 점입니다.
 
-### 프리로드 스캐너: CSS와 JS가 같은 순간에 출발하는 이유
+### 프리로드 스캐너
 
-브라우저가 "이 파일이 필요하다"를 알아채는 주체는 둘입니다. HTML을 차례로 읽으며 DOM을 만드는 **주 파서**, 그리고 주 파서가 CSS나 동기 스크립트 앞에서 멈춘 동안 HTML을 미리 훑어 `<link>`·`<script>`·`<img>`를 찾아 바로 요청하는 **프리로드 스캐너**입니다([Don't fight the browser preload scanner](https://web.dev/articles/preload-scanner)). 둘 다 **HTML만 읽습니다.** JS 파일 안의 `import` 문은 보지 못합니다.
+브라우저가 "이 파일이 필요하다"를 알아채는 주체는 둘입니다. HTML을 차례로 읽으며 DOM을 만드는 **주 파서**, 그리고 주 파서가 CSS나 동기 스크립트 앞에서 멈춘 동안 HTML을 미리 훑어 `<link>`·`<script>`·`<img>`를 찾아 바로 요청하는 **프리로드 스캐너**입니다([Don't fight the browser preload scanner](https://web.dev/articles/preload-scanner)).
 
-이 한 가지 사실에서 이 글의 문제가 세 단계로 이어집니다.
-
-1. **목록이 없으면 계단이 생긴다.** HTML에는 `entry.js` 하나만 있습니다. entry를 받아 열어 봐야 다음 import가 보이고, 그걸 받아야 또 다음이 보입니다(아래 "모듈 워터폴"에서 다시 봅니다).
-2. **그래서 import 목록 전체를 HTML에 적는다.** React Router는 `<Scripts />`로 필요한 모듈을 전부 `modulepreload`로 펼쳐 적습니다. HTML에 적혀 있으니 스캐너가 바로 봅니다.
-3. **스캐너는 CSS와 JS를 한꺼번에 발견한다.** head를 훑으며 스타일시트와 modulepreload 130개를 거의 같은 순간에 찾아 요청을 보냅니다. JS가 High 우선순위까지 달고 있으니, 렌더 차단 CSS와 같은 급으로 회선을 나눠 씁니다. 5장에서 보는 FCP 지연이 여기서 시작됩니다.
+- module preload 
 
 ```mermaid
 flowchart TB
