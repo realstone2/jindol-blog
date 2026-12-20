@@ -294,7 +294,7 @@
   display: flex;
   align-items: center;
   flex: 1 1 0;
-  min-width: 170px;
+  min-width: 130px;
   margin: 0 !important;
 }
 .fig-step.is-full { flex-basis: 100%; }
