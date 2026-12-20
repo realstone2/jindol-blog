@@ -2,6 +2,8 @@ export type Lang = "ko" | "en";
 
 export type PostMetadata = {
   title: string;
+  /** 제목 아래 한 줄 (선택) */
+  subtitle?: string;
   publishedAt: string;
   summary: string;
   image?: string;

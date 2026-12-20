@@ -284,6 +284,7 @@ export function EditorPage({ github, slug, status }: { github: GitHub; slug?: st
           <section className={`min-h-0 overflow-y-auto ${view === "split" ? "w-1/2" : "w-full"}`}>
             <Preview
               title={post.title}
+              subtitle={post.subtitle}
               body={post.body}
               onFigureClick={(index) => {
                 const block = findFigures(post.body)[index];
@@ -322,6 +323,12 @@ function MetaFields({ post, onChange }: { post: Post; onChange: (patch: Partial<
         onChange={(event) => onChange({ title: event.target.value })}
         placeholder="제목"
         className="w-full bg-transparent text-[22px] font-extrabold tracking-[-0.02em] text-ink outline-none placeholder:text-faint-3"
+      />
+      <input
+        value={post.subtitle}
+        onChange={(event) => onChange({ subtitle: event.target.value })}
+        placeholder="부제목 (선택, 제목 아래 한 줄)"
+        className="w-full bg-transparent text-[15px] font-semibold text-body outline-none placeholder:text-faint-3"
       />
       <div className="flex flex-wrap gap-2 text-[13px]">
         <input

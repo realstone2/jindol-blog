@@ -49,6 +49,7 @@ function parseFrontmatter(fileContent: string) {
 
   const metadata: PostMetadata = {
     title: raw.title ?? "",
+    subtitle: raw.subtitle || undefined,
     publishedAt: raw.publishedAt ?? "",
     summary: raw.summary ?? "",
     image: raw.image || undefined,

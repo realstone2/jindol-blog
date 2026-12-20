@@ -12,6 +12,7 @@ export type PostStatus = "draft" | "published";
 
 export type PostMeta = {
   title: string;
+  subtitle: string;
   publishedAt: string;
   summary: string;
   tags: string[];
@@ -52,6 +53,7 @@ export function parsePost(slug: string, status: PostStatus, text: string): Post 
     slug,
     status,
     title: unquote(raw.title),
+    subtitle: unquote(raw.subtitle),
     publishedAt: unquote(raw.publishedAt),
     summary: unquote(raw.summary),
     tags,
@@ -64,6 +66,8 @@ export function serializePost(post: Post): string {
   return [
     "---",
     `title: ${JSON.stringify(post.title)}`,
+    // 부제목은 있을 때만 적는다 (다른 글을 저장해도 diff가 생기지 않게)
+    ...(post.subtitle ? [`subtitle: ${JSON.stringify(post.subtitle)}`] : []),
     `publishedAt: ${JSON.stringify(post.publishedAt)}`,
     `summary: ${JSON.stringify(post.summary)}`,
     `language: "ko"`,
@@ -121,6 +125,7 @@ export function newPost(): Post {
     slug: crypto.randomUUID().replace(/-/g, ""),
     status: "draft",
     title: "",
+    subtitle: "",
     publishedAt: date,
     summary: "",
     tags: [],

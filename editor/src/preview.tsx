@@ -10,10 +10,12 @@ import { RAW_BASE } from "./config";
  */
 export function Preview({
   title,
+  subtitle,
   body,
   onFigureClick,
 }: {
   title: string;
+  subtitle?: string;
   body: string;
   onFigureClick: (index: number) => void;
 }) {
@@ -44,6 +46,7 @@ export function Preview({
       <h1 className="mb-8 text-[30px] leading-tight font-extrabold tracking-[-0.03em] text-ink">
         {title || "제목 없음"}
       </h1>
+      {subtitle && <p className="-mt-5 mb-8 text-[18px] font-semibold text-faint">{subtitle}</p>}
       <article
         className="prose"
         onClick={(event) => {

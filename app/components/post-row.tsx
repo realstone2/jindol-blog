@@ -72,6 +72,9 @@ export function PostRow({
         <h2 className="mb-2 text-[21px] font-bold tracking-[-0.01em] text-ink transition-colors group-hover:text-wood-strong">
           {post.metadata.title}
         </h2>
+        {post.metadata.subtitle && (
+          <p className="mb-2 text-[15.5px] font-semibold text-body">{post.metadata.subtitle}</p>
+        )}
         {post.excerpt && (
           <p className="text-[15px] leading-[1.65] text-faint">
             {post.excerpt}

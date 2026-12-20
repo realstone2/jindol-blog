@@ -134,9 +134,16 @@ export default function Post({ loaderData }: Route.ComponentProps) {
           </span>
         </div>
 
-        <h1 className="mb-[22px] text-[30px] leading-[1.28] font-extrabold tracking-[-0.03em] sm:text-[38px]">
+        <h1
+          className={`${post.metadata.subtitle ? "mb-3" : "mb-[22px]"} text-[30px] leading-[1.28] font-extrabold tracking-[-0.03em] sm:text-[38px]`}
+        >
           {post.metadata.title}
         </h1>
+        {post.metadata.subtitle && (
+          <p className="mb-[26px] text-[18px] leading-[1.5] font-semibold text-faint sm:text-[20px]">
+            {post.metadata.subtitle}
+          </p>
+        )}
 
         <div className="mb-[34px] flex items-center gap-3">
           {siteConfig.author.avatar ? (
