@@ -1,0 +1,5 @@
+{
+  "ok": false,
+  "error": "Claude가 그림 파일을 만들지 못했습니다. 실행 로그를 확인하세요.",
+  "notes": "Failed to authenticate. API Error: 401 Invalid bearer token"
+}
