@@ -135,95 +135,12 @@ sequenceDiagram
       "step": 0.5,
       "start": 0.25,
       "playSeconds": 6,
-      "tree": {
-        "title": "모듈 트리: 브라우저가 아는 것",
-        "tiers": [
-          {
-            "label": "HTML",
-            "nodes": [
-              {
-                "id": "html",
-                "label": "HTML 문서",
-                "sub": "서버 응답"
-              }
-            ]
-          },
-          {
-            "label": "1층",
-            "nodes": [
-              {
-                "id": "css",
-                "label": "style.css",
-                "sub": "HTML에 적힘"
-              },
-              {
-                "id": "entry",
-                "label": "entry.js",
-                "sub": "HTML에 적힘"
-              }
-            ]
-          },
-          {
-            "label": "2층",
-            "nodes": [
-              {
-                "id": "rdom",
-                "label": "react-dom.js",
-                "sub": "entry가 import"
-              },
-              {
-                "id": "prod",
-                "label": "product.js",
-                "sub": "entry가 import"
-              }
-            ]
-          },
-          {
-            "label": "3층",
-            "nodes": [
-              {
-                "id": "sch",
-                "label": "scheduler.js",
-                "sub": "react-dom이 import"
-              },
-              {
-                "id": "btn",
-                "label": "button.js",
-                "sub": "product가 import"
-              },
-              {
-                "id": "price",
-                "label": "price.js",
-                "sub": "product가 import"
-              }
-            ]
-          },
-          {
-            "label": "4층",
-            "nodes": [
-              {
-                "id": "fmt",
-                "label": "format.js",
-                "sub": "price가 import"
-              }
-            ]
-          }
-        ]
-      },
       "timelineTitle": "요청 타임라인",
       "labelWidth": 30,
       "scenarios": [
         {
           "id": "none",
           "label": "① modulepreload 없음",
-          "known": {
-            "rdom": 0.5,
-            "prod": 0.5,
-            "sch": 1.0,
-            "btn": 1.0,
-            "price": 1.0,
-            "fmt": 1.5
-          },
           "rows": [
             {
               "id": "css",

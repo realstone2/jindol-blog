@@ -73,3 +73,11 @@ jobs:
             git push origin HEAD:editor-jobs && break
             git fetch origin +editor-jobs:refs/remotes/origin/editor-jobs && git rebase origin/editor-jobs
           done
+
+      # 결과는 위에서 커밋해 에디터가 오류를 보여 주고, 실행 자체도 실패(빨간색)로 남긴다
+      - name: 실패면 실행도 실패로 표시
+        run: |
+          if ! node -e 'process.exit(require(process.argv[1]).ok ? 0 : 1)' "$RUNNER_TEMP/result.json"; then
+            echo "::error::$(node -e 'const r=require(process.argv[1]); console.log((r.notes||r.error||"").split("\n").pop())' "$RUNNER_TEMP/result.json")"
+            exit 1
+          fi
