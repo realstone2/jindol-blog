@@ -6,19 +6,15 @@ language: "ko"
 tags: ["Web Performance", "React Router"]
 ---
 
-<aside>
-React Router v7 SSR 앱이 느린 회선에서 첫 화면을 늦게 그리는 원인을 찾고, 고친 과정을 정리한 글입니다.
-</aside>
-
-저희 팀은 미국 사용자를 대상으로 서비스를 운영하고 있고, 웹은 React Router v7로 SSR을 하고 있습니다.
+회사에서 저희 팀은 미국 사용자를 대상으로 서비스를 운영하고 있고, 웹은 React Router v7로 SSR을 하고 있습니다.
 
 미국 출장 중에 eSIM으로 저희 웹에 접속해 봤더니, 상품 상세 페이지(PDP)가 뜨기까지 10초 가까이 흰 화면만 보였습니다. 좋은 회선에서는 생기지 않는 문제라 그때는 다른 일에 밀려 두었습니다.
 
-최근 웹 성능을 개선하려고 Web Vitals를 재다가 이 문제의 원인을 찾았습니다. 원인은 React Router v7이 첫 HTML에 싣는 JS 목록에 있었습니다. 이 글은 그 진단 과정과 해결 방향을 정리한 것입니다.
+최근 웹 성능을 개선하려고 Web Vitals를 재다가 이 문제의 원인을 찾았고, 그 과정을 기록해보려고 합니다.
 
 ## 1. 느린 회선을 재현해서 재 보기
 
-좋은 회선에서는 보이지 않는 문제라, 먼저 느린 회선을 재현했습니다. 기준은 Lighthouse 모바일 기본값인 Slow 4G(왕복 150ms, 1.6Mbps, CPU 4배)입니다. 기본 방식(`simulate`)은 빠르게 한 번 로드한 뒤 느린 회선이었을 때를 계산만 해서, 요청끼리 대역폭을 나눠 쓰는 모습이 잘 드러나지 않습니다. 그래서 브라우저가 실제로 느리게 로드하는 `--throttling-method=devtools`로 쟀습니다(이때 Lighthouse는 왕복을 562.5ms, 속도를 약 1.47Mbps로 보정해 겁니다). 자세한 측정 조건은 글 끝에 적어 두었습니다.
+빠른 회선에서는 보이지 않는 문제라, 먼저 느린 회선을 재현했습니다. 기준은 Lighthouse 모바일 기본값인 Slow 4G(왕복 150ms, 1.6Mbps, CPU 4배)입니다. 기본 방식(`simulate`)은 빠르게 한 번 로드한 뒤 느린 회선이었을 때를 계산만 해서, 요청끼리 대역폭을 나눠 쓰는 모습이 잘 드러나지 않습니다. 그래서 브라우저가 실제로 느리게 로드하는 `--throttling-method=devtools`로 쟀습니다(이때 Lighthouse는 왕복을 562.5ms, 속도를 약 1.47Mbps로 보정해 겁니다). 자세한 측정 조건은 글 끝에 적어 두었습니다.
 
 상품 상세 페이지의 FCP는 **4.3초**였습니다. 사무실 와이파이에서는 문제가 없던 화면입니다.
 
@@ -967,9 +963,9 @@ HTTP/2에서 같은 High 요청끼리 회선을 나눠 쓰는 것 자체는 문�
 
 별도 도메인에서 오는 18KB 대표 이미지가 5초 넘게 걸린 것도 같은 이유입니다. 다른 연결이라 HTTP/2 우선순위 조정의 혜택을 못 받고, TCP 수준에서 JS 연결과 대역폭을 다툽니다.
 
-## 6. 다른 프레임워크는 어떻게 하나
+## 6. 다른 프레임워크는 우선순위를 어떻게 하나
+아래 표를 보면 Next.js와 TanStack Router 같은 경우는 modulepreload를 Low로 요청하고 있고 React Router V7 (Remix)의 경우에만 High로 요청하고 있습니다.
 
-다른 프레임워크는 이미 "SSR 앱의 JS는 낮은 우선순위로 받는다"는 방향을 정했습니다.
 
 |  | 첫 로드 JS를 내보내는 방식 | Chrome 우선순위 |
 | --- | --- | --- |
@@ -978,19 +974,21 @@ HTTP/2에서 같은 High 요청끼리 회선을 나눠 쓰는 것 자체는 문�
 | TanStack Router / Start | 2026-10 PR #8212부터 manifest preload 전부 `low` | Low |
 | **React Router v7** | `<Scripts />`의 modulepreload, 우선순위 옵션 없음 | **High** |
 
+실제로 해당 이슈는 각 프레임워크 Github에서 논의된 내용들을 확인해볼 수 있습니다.
+
 **TanStack Router** [PR #8212](https://github.com/TanStack/router/pull/8212)("perf: lower manifest script preload priority", 2026-10-16 머지)의 설명이 이 문제를 정확히 요약합니다.
 
 > Server-rendered HTML doesn't need this JavaScript to paint. Until now Chrome fetched it at High, so on bandwidth-bound connections it competed with render-blocking stylesheets, fonts and in-viewport images. With `low`, those go first, and the JS still arrives in time for hydration.
 
 PR에 적힌 측정값은 preload 71개(약 445KB)에서 모바일 FCP 4.44초 → 2.87초, hydration 6.71초 → 6.58초였습니다.
 
-**React Router**에는 이 PR이 머지되고 나흘 뒤, 같은 문제를 제기한 이슈 [remix-run/react-router#15662](https://github.com/remix-run/react-router/issues/15662)("`<Scripts>` route modulepreloads fetch at High priority and delay render-blocking CSS / LCP - no way to set fetchPriority", 2026-10-20)가 열려 있습니다. HTTP/2 + Slow 4G에서 약 150개의 modulepreload가 모두 High로 나가 렌더 차단 CSS를 밀어낸다는 재현과 함께, SSR 스트림을 고쳐 라우트 preload에 `fetchPriority="low"`를 붙이는 우회책이 제시돼 있습니다. 이 글을 쓰는 시점까지 메인테이너 답변은 없습니다. `<Scripts />`가 받는 옵션은 `crossOrigin`과 `integrity`뿐입니다.
+**React Router**에는 이 PR이 머지되고 나흘 뒤, 같은 문제를 제기한 이슈 [remix-run/react-router#15662](https://github.com/remix-run/react-router/issues/15662)("`<Scripts>` route modulepreloads fetch at High priority and delay render-blocking CSS / LCP - no way to set fetchPriority", 2026-10-20)가 열려 있습니다. HTTP/2 + Slow 4G에서 약 150개의 modulepreload가 모두 High로 나가 렌더 차단 CSS를 밀어낸다는 재현과 함께, SSR 스트림을 고쳐 라우트 preload에 `fetchPriority="low"`를 붙이는 우회책이 제시돼 있습니다. 이 글을 쓰는 시점까지 메인테이너 답변은 없습니다.
 
-그렇다면 React Router v7에서도 우회책대로 `low`를 붙이면 끝날까요?
+그래서 신나하며 React Router v7에서도 우회책대로 `low`를 붙이고 테스트해봤습니다.
 
-## 7. 따라 했더니 hydration이 두 배: Low 요청 동시 제한
+## 7. 따라 했더니 hydration이 두 배~
 
-사내 서비스에서<span style="color:#e03e3e">(확인 필요: 1장 측정과 같은 조건·같은 빌드인지. 기본 FCP가 1장은 4.3초, 여기는 4.51초)</span> `<Scripts />`를 감싸 라우트 JS의 modulepreload에만 `fetchPriority="low"`를 붙여 봤습니다. hydration을 시작하는 entry와 React·라우터 런타임은 High로 두었습니다.
+사내 서비스에서 `<Scripts />`를 감싸 라우트 JS의 modulepreload에만 `fetchPriority="low"`를 붙여 봤습니다. hydration을 시작하는 entry와 React·라우터 런타임은 High로 두었습니다.
 
 ```json
 {
@@ -1329,7 +1327,7 @@ FCP와 LCP는 절반 가까이 줄었는데 hydration이 두 배가 됐습니다
 
 Chromium의 `resource_scheduler.cc`에는 지연 가능 요청(Low 이하)에 대한 제한이 있습니다. 탭 전체에서 동시 10개, 같은 출처에서 동시 6개입니다. HTTP/2 연결에서는 원래 이 제한이 꺼져 있습니다. 서버가 우선순위를 알아서 처리한다고 보기 때문입니다. 하지만 **네트워크가 느리다고 추정되면(대략 3G 이하) 켜집니다.** 왕복 562.5ms 감속은 그 구간에 들어갑니다.
 
-그래서 라우트 JS 135개<span style="color:#e03e3e">(확인 필요: 2장은 전체 130개, 8장은 115개)</span>를 Low로 내리자 Chrome이 6개씩만 내보냈고, 왕복 약 0.59초씩 23번에 걸쳐 차례로 나갔습니다. 회선은 놀고 있는데 요청이 출발을 못 합니다. 대역폭을 나눠 쓰는 문제를 풀었더니 이번엔 **출발 순서표**에 걸린 겁니다.
+그래서 라우트 JS 135개를 Low로 내리자 Chrome이 6개씩만 내보냈고, 왕복 약 0.59초씩 23번에 걸쳐 차례로 나갔습니다. 회선은 놀고 있는데 요청이 출발을 못 합니다. 대역폭을 나눠 쓰는 문제를 풀었더니 이번엔 **출발 순서표**에 걸린 겁니다.
 
 요청이 회선에 오르기까지 거치는 단계로 보면, 우선순위(2)를 고쳤더니 대기(3)에서 붙잡힌 셈입니다.
 
@@ -1775,15 +1773,7 @@ Vite는 JS 청크 하나마다 그 청크가 import한 CSS를 모아 CSS 파일 
 
 마지막으로 **대상 밖 라우트**도 봐야 합니다. "그 밖 전부"를 한 그룹으로 묶으면, 로그인처럼 작은 라우트가 주요 라우트와 겹치는 모듈 몇 개 때문에 큰 공용 청크를 통째로 받게 됩니다. 사내 서비스에서는 로그인 첫 로드가 9% 늘었습니다.
 
-## 10. 내 앱도 이 문제일까: 점검 순서
-
-1. **HTML에서 modulepreload 개수를 센다.** 페이지 소스에서 `rel="modulepreload"`를 세 봅니다. 수십 개를 넘으면 후보입니다.
-2. **DevTools Network 탭에 Priority 열을 켠다.** modulepreload가 High로, CSS와 같은 시점에 출발하는지 봅니다.
-3. **느린 회선에서 잰다.** Lighthouse라면 기본 시뮬레이션(Lantern) 대신 `--throttling-method=devtools`로 실제로 느리게 로드합니다. 기본 방식은 느린 회선을 계산만 해서 대역폭 경쟁이 잘 안 보입니다.
-4. **FCP 전 바이트를 종류별로 더한다.** CSS보다 JS가 압도적이면 대역폭 경쟁입니다.
-5. **hydration도 같이 잰다.** FCP만 보고 우선순위를 내리면 hydration이 두 배가 돼도 모릅니다. hydration 완료 시점에 `performance.mark`를 남겨 두면 비교가 쉽습니다.
-
-## 11. 마치며
+## 10. 마치며
 
 SSR 프레임워크의 첫 화면 성능은 "무엇을 보내느냐"만큼 "**무엇을 먼저 받게 하느냐**"에 달려 있습니다. React와 Next.js, TanStack은 SSR 앱의 JS를 Low로 받는 쪽으로 정리했고, React Router도 같은 요청을 받고 있습니다. 다만 React Router v7 앱은 라우트 청크가 잘게 쪼개지기 쉬워서, 우선순위만 바꾸면 Chrome의 Low 요청 동시 제한에 걸립니다.
 
