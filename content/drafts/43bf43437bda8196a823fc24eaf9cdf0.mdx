@@ -76,124 +76,11 @@ React Router v7(Remix) SSR 앱의 첫 화면 성능 문제와 해결 방향을 �
 
 첫 화면을 그리는 데 필요한 건 HTML과 CSS뿐입니다. JS는 hydration(버튼이 반응하게 만드는 단계)에만 필요합니다. 그런데 브라우저는 이 JS 목록을 CSS와 거의 같은 급으로, 동시에 받기 시작합니다. 라우트가 커지면 목록은 수십\~백수십 개가 됩니다.
 
-## 2. modulepreload는 무엇이고, 어떤 친구들이 있나
+## 2. modulepreload는 어떻게 동작하나
 
-modulepreload를 이해하려면 브라우저가 HTML을 받아 첫 화면을 그리기까지의 흐름부터 봐야 합니다. 리소스 힌트는 그 흐름의 "발견" 단계를 앞당기는 도구이기 때문입니다.
+### 목록이 없으면 생기는 계단
 
-### HTML이 화면이 되기까지
-
-web.dev의 [Understanding the critical path](https://web.dev/learn/performance/understanding-the-critical-path)는 첫 화면이 그려지는 과정을 이렇게 나눕니다. HTML로 DOM을, CSS로 CSSOM을 만들고, 둘을 합친 렌더 트리로 스타일 계산·레이아웃·페인트·합성을 거쳐 화면에 픽셀을 찍습니다. 이 과정은 HTML이 다 도착하기 전부터 스트리밍으로 진행됩니다.
-
-```mermaid
-flowchart LR
-  NET["네트워크<br>HTML 바이트"] --> P["주 파서<br>토큰화"]
-  P --> DOM["DOM"]
-  P -- "head의 스타일시트" --> CSS["CSS 다운로드<br>렌더 차단"]
-  CSS --> CSSOM["CSSOM"]
-  DOM --> RT["렌더 트리"]
-  CSSOM --> RT
-  RT --> L["스타일 · 레이아웃"]
-  L --> PT["페인트 · 합성<br>= FCP"]
-  P -- "type=module 스크립트" --> JS["모듈 JS 다운로드<br>기본 defer"]
-  JS -. "HTML 파싱이 끝난 뒤 실행" .-> H["hydration"]
-```
-
-여기서 길이 둘로 갈립니다.
-
-- **CSS는 렌더 차단**입니다. head의 스타일시트가 도착할 때까지 파서는 계속 읽지만 화면은 그리지 않습니다. 스타일 없는 화면이 번쩍이는 것(FOUC)을 막기 위해서입니다.
-- **`type="module"` 스크립트는 기본이 defer**입니다. 파싱을 막지 않고, HTML 파싱이 끝난 뒤 실행됩니다.
-
-즉 FCP로 가는 길에는 HTML과 CSS만 있고, 모듈 JS는 그 길 밖(hydration 쪽)에 있습니다. 문제는 *화면 그리기*에서는 길이 갈려도 *네트워크*에서는 같은 회선을 나눠 쓴다는 점입니다.
-
-### 프리로드 스캐너
-
-브라우저가 "이 파일이 필요하다"를 알아채는 주체는 둘입니다. HTML을 차례로 읽으며 DOM을 만드는 **주 파서**, 그리고 주 파서가 CSS나 동기 스크립트 앞에서 멈춘 동안 HTML을 미리 훑어 `<link>`·`<script>`·`<img>`를 찾아 바로 요청하는 **프리로드 스캐너**입니다([Don't fight the browser preload scanner](https://web.dev/articles/preload-scanner)).
-
-- module preload 
-
-```mermaid
-flowchart TB
-  A["HTML 도착"] --> B["프리로드 스캐너가 head를 훑음<br>HTML만 읽고, JS 안의 import는 못 봄"]
-  B --> C["스타일시트 링크<br>Highest"]
-  B --> D["modulepreload 130개<br>High"]
-  C --> E["거의 같은 순간에 요청 출발<br>좁은 회선을 나눠 씀"]
-  D --> E
-  E --> F["CSS 도착이 늦어짐<br>= FCP 지연 (5장)"]
-```
-
-이렇게 늦게 발견될 리소스를 HTML에 미리 적어 브라우저 눈에 띄게 하는 장치를 **리소스 힌트**라고 부릅니다. modulepreload도 그중 하나입니다.
-
-### 리소스 힌트 가족
-
-리소스 힌트는 대부분 `<link rel="...">` 한 줄로 쓰고, modulepreload는 그 가족 중 하나입니다.
-
-| 힌트 | 하는 일 | 주로 쓰는 곳 | Chrome 기본 우선순위 | 건드리는 층(3장) |
-| --- | --- | --- | --- | --- |
-| `dns-prefetch` | 다른 도메인의 DNS만 미리 조회 | CDN·이미지 도메인 | 요청 없음 | 4 · 전송 준비 |
-| `preconnect` | DNS + TCP + TLS 연결까지 미리 | 곧 쓸 다른 도메인 | 요청 없음 | 4 · 전송 준비 |
-| `preload` | 지금 페이지에서 곧 쓸 리소스를 미리 받음. `as`로 종류를 적음 | 폰트, LCP 이미지, 늦게 발견되는 CSS | `as`마다 다름 (style Highest, font·script High, image Low) | 1 · 발견 + 2 · 우선순위 |
-| `modulepreload` | ES 모듈을 받아 모듈 맵에 올려 둠. 실행은 안 함 | `type="module"` 스크립트와 그 import | High | 1 · 발견 + 2 · 우선순위 |
-| `prefetch` | *다음* 이동에 쓸 리소스를 한가할 때 받아 둠 | 다음 페이지의 JS·데이터 | Lowest | 1 · 발견(미래) |
-| `fetchpriority` (속성) | 위 힌트나 `<img>`·`<script>`의 우선순위를 `high`/`low`로 조정 | LCP 이미지 올리기, 덜 급한 것 내리기 | 기본값에서 한두 단계 이동 | 2 · 우선순위 |
-
-같은 층에서 일하는 도구가 두 개 더 있습니다. **103 Early Hints**는 서버가 HTML을 다 만들기 전에 preload·preconnect 힌트부터 먼저 보내 발견을 더 앞당깁니다. **Speculation Rules**는 리소스 하나가 아니라 다음 페이지 전체를 미리 받거나 그려 둡니다.
-
-이 글의 문제는 이 표에서 한 줄로 요약됩니다. modulepreload는 발견을 앞당기는 힌트인데, 동시에 **High라는 우선순위까지 따라옵니다.** 발견(층 1)과 우선순위(층 2)가 한 힌트에 묶여 있다는 점이 나중에 문제가 됩니다.
-
-이건 공식 문서도 경고하는 부분입니다. web.dev의 preload scanner 문서는 `rel=preload`로 스크립트 발견을 앞당기면 그 스크립트가 High로 올라가 대역폭을 두고 경쟁할 수 있다고 짚고, "모든 걸 우선하면 아무것도 우선되지 않는다"고 정리합니다. MDN의 modulepreload 문서도 "전부 미리 받을 수는 없다"며, 미리 받는 것 때문에 다른 작업이 굶을 수 있으니 균형을 맞추라고 적어 둡니다.
-
-### modulepreload가 하는 일
-
-[MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/modulepreload)은 modulepreload를 "모듈 스크립트를 미리 가져와 파싱·컴파일하고, 나중에 실행할 수 있도록 문서의 모듈 맵에 저장하는 선언적인 방법"이라고 설명합니다. 단계로 나누면 이렇습니다.
-
-1. **가져오기**: 요청 모드는 항상 `cors`입니다. `crossorigin` 속성은 자격 증명 모드만 정합니다(생략하면 `same-origin`). `as`를 생략하면 `script`로 봅니다.
-2. **파싱·컴파일**: web.dev 표현으로는 "실행하려 할 때까지 기다리지 않고, 받자마자" 합니다.
-3. **모듈 맵에 저장**: 여기까지만 하고 실행(평가)은 하지 않습니다.
-4. **나중에 꺼내 쓰기**: `<script type="module">`이나 `import`가 같은 URL을 찾으면 모듈 맵에 이미 있는 것을 씁니다. 네트워크 왕복이 없습니다.
-
-```mermaid
-sequenceDiagram
-  participant H as HTML
-  participant B as 브라우저
-  participant S as 서버
-  participant M as 모듈 맵
-  H->>B: link rel=modulepreload href=route.js
-  B->>S: GET route.js (mode cors, 우선순위 High)
-  S-->>B: route.js
-  B->>B: 파싱 · 컴파일
-  B->>M: route.js 저장 (실행하지 않음)
-  H->>B: script type=module src=entry.js
-  B->>M: entry.js가 import하는 route.js 조회
-  M-->>B: 이미 있음, 네트워크 왕복 없음
-  B->>B: 링크 · 실행 → hydration
-```
-
-[HTML 명세](https://html.spec.whatwg.org/multipage/links.html#link-type-modulepreload)는 몇 가지를 더 정해 둡니다. modulepreload는 문서의 `load` 이벤트를 늦추면 안 되고, 링크의 `load`·`error` 이벤트는 적힌 파일 기준으로 발생합니다.
-
-### preload as="script"와 modulepreload는 뭐가 다른가
-
-둘 다 "스크립트를 미리 받는다"처럼 보이지만, ES 모듈에는 modulepreload를 써야 합니다.
-
-|  | `preload as="script"` | `modulepreload` |
-| --- | --- | --- |
-| 받은 결과 | preload 캐시에 보관. 나중 `<script>`가 같은 조건으로 요청해야 재사용 | 모듈 맵에 등록. `import`가 바로 가져다 씀 |
-| 요청 모드 | 모듈인지 알 길이 없음. 모듈 스크립트와 자격 증명 모드(`crossorigin`)가 어긋나면 같은 파일을 두 번 받음 | 항상 cors. 모듈 스크립트와 같은 규칙 |
-| 파싱·컴파일 | 안 함 | 미리 할 수 있음(브라우저 재량). 실행은 안 함 |
-| 하위 의존성 | 안 받음 | 명세상 "받아도 된다"(선택 사항). 브라우저마다 다를 수 있음 |
-
-마지막 줄이 중요합니다. 브라우저가 import를 따라가며 알아서 받아 준다는 보장이 없습니다. MDN은 모든 브라우저에서 확실히 하려면 "하나하나 적는 방법뿐"이라고 하고, web.dev도 의존성 트리 전체를 평평한 목록으로 적으라고 권합니다. 그래서 프레임워크가 필요한 모듈을 **전부 펼쳐서** 적고, React Router의 목록이 수십\~백수십 개까지 길어집니다.
-
-같은 web.dev 글에는 이런 말도 있습니다. 모듈 성능은 아직 개선 중이니 그동안은 "앱을 몇 개의 청크로 묶는 것"을 고려하라는 것입니다. 이 글이 8장에서 도착하는 결론과 같은 방향입니다.
-
-### 프레임워크에서는 어떻게 보이나
-
-- **Vite**: 빌드할 때 entry HTML에 modulepreload를 넣고, 동적 `import()` 때는 preload 헬퍼(`__vitePreload`)가 그 청크의 JS·CSS 링크를 런타임에 head에 끼워 넣습니다(9장에서 다시 나옵니다).
-- **React Router**: `<Scripts />`가 매칭된 라우트의 정적 import 전체를 modulepreload로 내보냅니다. `<Link prefetch="intent">`는 다음 라우트의 모듈과 데이터를 미리 받는 링크를 끼워 넣습니다.
-- **React 19**: `preload()`·`preinit()`·`preloadModule()`·`preinitModule()`로 컴포넌트 안에서 힌트를 낼 수 있고, SSR의 `bootstrapModules`는 modulepreload를 `fetchPriority="low"`로 내보냅니다(6장).
-
-### 그래도 목록이 필요한 이유: 모듈 워터폴
-
-브라우저에서 ES 모듈을 그냥 실행하면, 파일을 받아서 파싱해야 그 파일이 import하는 다음 파일을 알 수 있습니다. 의존성 깊이만큼 왕복이 쌓이는 계단(워터폴)이 생깁니다.
+브라우저에서 ES 모듈을 그냥 실행하면, 파일을 받아서 파싱해야 그 파일이 import하는 다음 파일을 알 수 있습니다. 의존성 깊이만큼 왕복이 쌓이는 계단(워터폴)이 생깁니다. `modulepreload`는 "이 모듈들이 곧 필요하다"를 HTML에 미리 적어 이 계단을 한 층으로 눌러 줍니다. 아래 그림에서 ①과 ②를 차례로 재생해 보세요.
 
 ```json
 {
@@ -831,7 +718,54 @@ sequenceDiagram
 }
 ```
 
-`modulepreload`는 "이 모듈들이 곧 필요하다"를 HTML에 미리 적어 계단을 한 층으로 눌러 줍니다. 이걸 없애면 hydration이 계단만큼 늦어지므로, React Router가 이 목록을 만드는 건 옳은 선택입니다. 문제는 "언제 받을지"가 아니라 "**얼마나 급한 것으로 받을지**"입니다.
+### modulepreload가 하는 일
+
+[MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/modulepreload)은 modulepreload를 "모듈 스크립트를 미리 가져와 파싱·컴파일하고, 나중에 실행할 수 있도록 문서의 모듈 맵에 저장하는 선언적인 방법"이라고 설명합니다. 단계로 나누면 이렇습니다.
+
+1. **가져오기**: Chrome은 **High** 우선순위로 요청합니다. 요청 모드는 항상 `cors`입니다.
+2. **파싱·컴파일**: 실행하려 할 때까지 기다리지 않고, 받자마자 합니다.
+3. **모듈 맵에 저장**: 여기까지만 하고 실행은 하지 않습니다.
+4. **나중에 꺼내 쓰기**: `<script type="module">`이나 `import`가 같은 URL을 찾으면 모듈 맵에 있는 것을 씁니다. 네트워크 왕복이 없습니다.
+
+```mermaid
+sequenceDiagram
+  participant H as HTML
+  participant B as 브라우저
+  participant S as 서버
+  participant M as 모듈 맵
+  H->>B: link rel=modulepreload href=route.js
+  B->>S: GET route.js (mode cors, 우선순위 High)
+  S-->>B: route.js
+  B->>B: 파싱 · 컴파일
+  B->>M: route.js 저장 (실행하지 않음)
+  H->>B: script type=module src=entry.js
+  B->>M: entry.js가 import하는 route.js 조회
+  M-->>B: 이미 있음, 네트워크 왕복 없음
+  B->>B: 링크 · 실행 → hydration
+```
+
+브라우저가 import를 따라가며 하위 모듈까지 받아 준다는 보장은 없습니다([HTML 명세](https://html.spec.whatwg.org/multipage/links.html#link-type-modulepreload)상 선택 사항). 그래서 필요한 모듈을 하나하나 적어야 하고, React Router는 `<Scripts />`로 매칭된 라우트의 정적 import 전체를 modulepreload로 펼쳐 적습니다. 목록이 수십\~백수십 개까지 길어지는 이유입니다.
+
+### 화면을 그리는 길과 파일을 받는 길
+
+첫 화면([Understanding the critical path](https://web.dev/learn/performance/understanding-the-critical-path))을 그리는 데 필요한 건 HTML과 CSS뿐입니다. head의 CSS는 **렌더 차단**이라 도착할 때까지 화면을 그리지 않고, `type="module"` 스크립트는 기본이 **defer**라 HTML 파싱이 끝난 뒤 실행되어 hydration으로 이어집니다.
+
+```mermaid
+flowchart LR
+  NET["네트워크<br>HTML 바이트"] --> P["주 파서"]
+  P --> DOM["DOM"]
+  P -- "head의 스타일시트" --> CSS["CSS 다운로드<br>렌더 차단"]
+  CSS --> CSSOM["CSSOM"]
+  DOM --> RT["렌더 트리"]
+  CSSOM --> RT
+  RT --> PT["레이아웃 · 페인트<br>= FCP"]
+  P -- "modulepreload · type=module" --> JS["모듈 JS 다운로드<br>기본 defer"]
+  JS -. "파싱이 끝난 뒤 실행" .-> H["hydration"]
+```
+
+그리기에서는 길이 갈리지만 네트워크에서는 그렇지 않습니다. HTML을 미리 훑어 `<link>`를 찾아 바로 요청하는 **프리로드 스캐너**([web.dev](https://web.dev/articles/preload-scanner))는 head의 스타일시트와 modulepreload 목록을 거의 같은 순간에 발견합니다. 그래서 CSS와 JS가 같은 회선을 나눠 쓰며 출발합니다.
+
+이 목록 자체는 옳은 선택입니다. 없애면 그림 2의 ①처럼 hydration이 계단만큼 늦어집니다. 문제는 "언제 받을지"가 아니라 "**얼마나 급한 것으로 받을지**"이고, 회선이 좁을 때 이게 어떻게 FCP를 늦추는지는 5장에서 봅니다.
 
 ## 3. 브라우저 안에서 일어나는 일: 네 개의 층
 
